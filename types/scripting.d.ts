@@ -67,6 +67,8 @@ declare module "scripting" {
     fontWeight?: FontWeight
     lineLimit?: number
     minScaleFactor?: number
+    /** Höhere Priorität bekommt bei Platzmangel zuerst ihren Platz */
+    layoutPriority?: number
     /** Darstellung von Buttons; "plain" zeigt nur den Inhalt */
     buttonStyle?: "automatic" | "bordered" | "borderedProminent" | "borderless" | "plain"
     /** Hintergrund, den iOS im getönten oder klaren Modus automatisch weglässt */
@@ -211,6 +213,10 @@ declare namespace Location {
   function setAccuracy(accuracy: "best" | "tenMeters" | "hundredMeters" | "kilometer" | "threeKilometers"): Promise<void>
   /** Liefert einen gespeicherten Ort sofort, sonst eine neue Ortung */
   function requestCurrent(): Promise<{ latitude: number; longitude: number; timestamp: number } | null>
+  /** Adresse zu Koordinaten (CLGeocoder). Apple begrenzt die Zahl der Abfragen. */
+  function reverseGeocode(options: { latitude: number; longitude: number; locale?: string }): Promise<
+    { locality?: string; subAdministrativeArea?: string; administrativeArea?: string }[] | null
+  >
 }
 
 declare class Headers {

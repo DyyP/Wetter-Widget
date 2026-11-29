@@ -1,7 +1,7 @@
-/** Das mittlere Wetter-Widget im Look deines bisherigen Scripts. */
+/** Das mittlere Wetter-Widget im Look deines bisherigen Scripts, mit Header für Ort und Datenstand. */
 
-import { Button, Circle, HStack, Image, Rectangle, Text, VStack, type AppIntent } from "scripting"
-import type { DayColumn, HourSlot, Notice, SunSlot, WarningRow, WidgetModel } from "../core/model"
+import { Button, Circle, HStack, Image, Rectangle, Spacer, Text, VStack, type AppIntent } from "scripting"
+import type { DayColumn, Header, HourSlot, SunSlot, WarningRow, WidgetModel } from "../core/model"
 import { PICTO_ASPECT } from "../core/picto"
 import { theme, type Grid } from "./theme"
 
@@ -34,6 +34,37 @@ function RainText(props: { value: string | null }) {
     <Text font={fonts.rain} fontWeight="bold" foregroundStyle={colors.rain}>
       {props.value ?? " "}
     </Text>
+  )
+}
+
+/**
+ * Header: links der Ort (gefüllter Pfeil, wenn iOS ihn gerade geliefert hat),
+ * rechts Farbpunkt und Datenstand. Bei Platzmangel wird der Ort gekürzt,
+ * nie der Datenstand.
+ */
+function HeaderRow(props: { header: Header; width: number }) {
+  const { header } = props
+  const statusColor = colors.status[header.status]
+  return (
+    <HStack spacing={3} frame={{ width: props.width }}>
+      <Image systemName={header.locationFresh ? "location.fill" : "location"} font={fonts.headerGlyph} foregroundStyle={colors.text} />
+      {header.place === null ? null : (
+        <Text font={fonts.header} fontWeight="semibold" foregroundStyle={colors.text} lineLimit={1}>
+          {header.place}
+        </Text>
+      )}
+      <Spacer minLength={6} />
+      <Circle fill={statusColor} frame={{ width: layout.statusDotSize, height: layout.statusDotSize }} />
+      <Text
+        font={fonts.header}
+        fontWeight={header.status === "bad" ? "semibold" : "regular"}
+        foregroundStyle={header.status === "bad" ? statusColor : colors.textDim}
+        lineLimit={1}
+        layoutPriority={1}
+      >
+        {header.text}
+      </Text>
+    </HStack>
   )
 }
 
@@ -116,30 +147,38 @@ function DayColumnView(props: ColumnProps & { day: DayColumn }) {
   )
 }
 
+/** Lücke zwischen den Reihen: mindestens `rowSpacing`, dazu ein gleicher Teil des freien Platzes */
+function Gap() {
+  return <Spacer minLength={layout.rowSpacing} />
+}
+
 /**
  * Trenner zwischen Stunden und Tagen: ein feiner Strich über die ganze Breite.
- * E: Bei Unwetter wird er zur Warnzeile in Warnfarbe mit Text. Sonst steht
- * vorne am Strich ein Hinweis, falls nötig: Key prüfen oder alter Datenstand.
+ * E: Bei Unwetter wird er zur Warnzeile in Warnfarbe mit Text.
  */
-function Divider(props: { width: number; warning: WarningRow | null; notice: Notice | null }) {
-  const { warning, notice } = props
-  const lineColor = warning === null ? colors.divider : colors.warning[warning.level]
-  const label = warning?.text ?? notice?.text ?? null
-  const labelColor = warning !== null ? lineColor : notice?.kind === "key" ? colors.notice : colors.textDim
+function Divider(props: { width: number; warning: WarningRow | null }) {
+  const { warning } = props
+  const color = warning === null ? colors.divider : colors.warning[warning.level]
   return (
     <HStack spacing={4} frame={{ width: props.width, height: layout.dividerHeight }}>
-      {warning === null ? null : <Image systemName="exclamationmark.triangle.fill" font={fonts.divider} foregroundStyle={lineColor} />}
-      {label === null ? null : (
-        <Text font={fonts.divider} fontWeight="bold" foregroundStyle={labelColor} lineLimit={1} minScaleFactor={0.8}>
-          {label}
-        </Text>
+      {warning === null ? null : (
+        <HStack spacing={4}>
+          <Image systemName="exclamationmark.triangle.fill" font={fonts.divider} foregroundStyle={color} />
+          <Text font={fonts.divider} fontWeight="bold" foregroundStyle={color} lineLimit={1} minScaleFactor={0.8}>
+            {warning.text}
+          </Text>
+        </HStack>
       )}
-      <Rectangle fill={lineColor} frame={{ height: 1 }} />
+      <Rectangle fill={color} frame={{ height: 1 }} />
     </HStack>
   )
 }
 
-/** `tapIntent` läuft beim Antippen im Hintergrund (Ort und Datenstand prüfen, neu zeichnen). */
+/**
+ * Header oben, Tagesreihe unten, der freie Platz verteilt sich gleichmäßig
+ * auf die Lücken dazwischen. `tapIntent` läuft beim Antippen im Hintergrund
+ * (Ort und Datenstand prüfen, neu zeichnen).
+ */
 export function WeatherWidget(props: { model: WidgetModel; icons: Icons; grid: Grid; tapIntent: AppIntent<undefined> }) {
   const { model, icons, grid } = props
   return (
@@ -149,7 +188,9 @@ export function WeatherWidget(props: { model: WidgetModel; icons: Icons; grid: G
       widgetBackground={colors.background}
     >
       <Button intent={props.tapIntent} buttonStyle="plain">
-        <VStack spacing={layout.rowSpacing}>
+        <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+          <HeaderRow header={model.header} width={grid.rowWidth - 2 * (layout.headerInset - layout.sideMargin)} />
+          <Gap />
           <HStack spacing={0}>
             {model.slots.map((slot) =>
               slot.kind === "hour" ? (
@@ -159,7 +200,9 @@ export function WeatherWidget(props: { model: WidgetModel; icons: Icons; grid: G
               ),
             )}
           </HStack>
-          <Divider width={grid.rowWidth} warning={model.warning} notice={model.notice} />
+          <Gap />
+          <Divider width={grid.rowWidth} warning={model.warning} />
+          <Gap />
           <HStack spacing={0}>
             {model.days.map((day) => (
               <DayColumnView day={day} grid={grid} icons={icons} extraRow={model.dayRainRow} />

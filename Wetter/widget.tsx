@@ -26,25 +26,29 @@ async function main(): Promise<void> {
     return
   }
 
-  let state: { planner: PlannerStore; data: StoredData }
+  /** locationFresh: iOS hat in diesem Durchlauf einen Ort geliefert */
+  let state: { planner: PlannerStore; data: StoredData; locationFresh: boolean }
   let error: string | null = null
   try {
-    state = await refresh(now, "schedule", "widget")
+    const { planner, data, report } = await refresh(now, "schedule", "widget")
+    state = { planner, data, locationFresh: report.location !== null && !report.locationFromCache }
   } catch (refreshError) {
     // Ohne frische Daten weiter mit dem Speicher
     error = errorText(refreshError)
     const [planner, data] = await Promise.all([loadPlanner(), loadData()])
-    state = { planner, data }
+    state = { planner, data, locationFresh: false }
   }
 
-  const { forecast, sunEvents, alerts } = state.data
-  const keyRejected = meteoblueKeyRejected(state.planner.meteoblue)
+  const { planner, data } = state
+  const keyRejected = meteoblueKeyRejected(planner.meteoblue)
   const result = buildModel({
     now,
-    forecast: forecast?.value ?? null,
-    fetchedAt: forecast?.fetchedAt ?? null,
-    sunEvents: sunEvents?.value ?? [],
-    alerts: alerts?.value ?? [],
+    forecast: data.forecast,
+    sunEvents: data.sunEvents?.value ?? [],
+    alerts: data.alerts?.value ?? [],
+    place: planner.place.name,
+    locationFresh: state.locationFresh,
+    fetchFailed: [planner.meteoblue, planner.sunsethue, planner.warnings].some((source) => source.lastError !== null),
     keyRejected,
   })
   if (!result.ok) {
@@ -71,7 +75,7 @@ async function main(): Promise<void> {
     <WeatherWidget
       model={result.model}
       icons={icons}
-      grid={gridFor(Widget.displaySize.width)}
+      grid={gridFor(Widget.displaySize, { hour: result.model.hourRainRow, day: result.model.dayRainRow })}
       tapIntent={RefreshIntent(undefined)}
     />,
     { policy: "after", date: new Date(result.model.nextRefresh + AFTER_HOUR_MS) },

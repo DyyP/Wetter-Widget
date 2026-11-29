@@ -9,10 +9,12 @@ import { addDays, localDateString, type Coordinates } from "../core/geo"
 import { failureKind, redactApiKey } from "../core/meteoblue"
 import {
   decideMeteoblue,
+  decidePlaceLookup,
   decideSunsethue,
   decideWarnings,
   meteoblueFailure,
   meteoblueSuccess,
+  placeSuccess,
   sourceFailure,
   sourceSuccess,
   type Context,
@@ -30,7 +32,7 @@ import {
   type PlannerStore,
   type StoredData,
 } from "../platform/cache"
-import { currentCoordinates, widgetLocationAllowed } from "../platform/location"
+import { currentCoordinates, lookupPlaceName, widgetLocationAllowed } from "../platform/location"
 import { readSecret } from "../platform/secrets"
 import { fetchAlerts, fetchForecast, fetchSunEvents } from "../platform/sources"
 
@@ -49,6 +51,8 @@ export interface RefreshReport {
   meteoblue: SourceReport & { decision: MeteoblueDecision | null; credits: number | null }
   sunsethue: SourceReport
   warnings: SourceReport
+  /** Ortsname für den Header */
+  place: SourceReport
 }
 
 export interface RefreshResult {
@@ -84,6 +88,7 @@ export async function refresh(now: number, trigger: Trigger, environment: Enviro
     meteoblue: { outcome: "skipped", error: null, decision: null, credits: null },
     sunsethue: { outcome: "skipped", error: null },
     warnings: { outcome: "skipped", error: null },
+    place: { outcome: "skipped", error: null },
   }
   if (here === null) return { report, planner: store, data }
 
@@ -146,6 +151,20 @@ export async function refresh(now: number, trigger: Trigger, environment: Enviro
         },
         (_error, message) => {
           store.warnings = sourceFailure(store.warnings, now, message)
+        },
+      ),
+    )
+  }
+
+  if (decidePlaceLookup(store.place, here, now)) {
+    tasks.push(
+      attempt(
+        report.place,
+        async () => {
+          store.place = placeSuccess(await lookupPlaceName(here, limits.fetchSeconds * 1000), here, now)
+        },
+        (_error, message) => {
+          store.place = sourceFailure(store.place, now, message)
         },
       ),
     )

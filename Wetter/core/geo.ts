@@ -29,6 +29,25 @@ export function distanceKm(a: Coordinates, b: Coordinates): number {
   return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
+/** Felder einer iOS-Ortsangabe (CLPlacemark), die für den Ortsnamen zählen */
+export interface Placemark {
+  locality?: string
+  subAdministrativeArea?: string
+  administrativeArea?: string
+}
+
+/**
+ * Name für den Header: die Stadt. Auf dem Land fehlt sie manchmal, dann der
+ * Landkreis, sonst das Bundesland. null, wenn iOS nichts davon kennt.
+ */
+export function placeName(placemark: Placemark | undefined): string | null {
+  for (const value of [placemark?.locality, placemark?.subAdministrativeArea, placemark?.administrativeArea]) {
+    const name = value?.trim()
+    if (name !== undefined && name !== "") return name
+  }
+  return null
+}
+
 /** Kalendertag "YYYY-MM-DD" in der Zeitzone des Geräts. */
 export function localDateString(time: number): string {
   const d = new Date(time)

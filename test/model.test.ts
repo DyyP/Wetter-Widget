@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Alert } from "../Wetter/core/dwd"
 import type { Forecast } from "../Wetter/core/meteoblue"
-import { buildModel, formatRain, modelIconNames, roundTemperature, type HourSlot, type SunSlot } from "../Wetter/core/model"
+import { buildModel, formatRain, modelIconNames, roundTemperature, type HourSlot, type ModelInput, type SunSlot } from "../Wetter/core/model"
 import type { SunEvent } from "../Wetter/core/sunsethue"
 
 // Testzeitzone Europe/Berlin, 25.11.2026 ist ein Mittwoch. Ort: Berlin.
@@ -33,16 +33,21 @@ function sunset(date: string, time: number, quality: number): SunEvent {
   return { type: "sunset", date, time, quality, qualityText: "Good" }
 }
 
-const base = {
+/** Vorhersage, abgerufen zu `fetchedAt` */
+const fetched = (fetchedAt: number, value = forecast()) => ({ value, fetchedAt })
+
+const base: ModelInput = {
   now: NOW,
-  forecast: forecast(),
-  fetchedAt: local(25, 12, 5),
-  sunEvents: [] as SunEvent[],
-  alerts: [] as Alert[],
+  forecast: fetched(local(25, 12, 5)),
+  sunEvents: [],
+  alerts: [],
+  place: "Berlin",
+  locationFresh: true,
+  fetchFailed: false,
   keyRejected: false,
 }
 
-function model(overrides: Partial<typeof base> = {}) {
+function model(overrides: Partial<ModelInput> = {}) {
   const result = buildModel({ ...base, ...overrides })
   if (!result.ok) throw new Error(`kein Modell: ${result.reason}`)
   return result.model
@@ -96,7 +101,7 @@ describe("Regenzeilen", () => {
   it("entfallen in der Tagesreihe ohne Regen", () => {
     const dry = forecast()
     dry.daily = dry.daily.map((d) => ({ ...d, precipitation: 0 }))
-    expect(model({ forecast: dry }).dayRainRow).toBe(false)
+    expect(model({ forecast: fetched(local(25, 12, 5), dry) }).dayRainRow).toBe(false)
   })
 })
 
@@ -114,7 +119,7 @@ describe("Tage", () => {
   })
 })
 
-describe("Warnung und Hinweise", () => {
+describe("Unwetterwarnung", () => {
   const orkan: Alert = { level: 4, event: "ORKANBÖEN", onset: local(25, 14), expires: local(25, 18) }
 
   it("zeigt eine Unwetterwarnung ab Stufe 3", () => {
@@ -122,23 +127,50 @@ describe("Warnung und Hinweise", () => {
     expect(model({ alerts: [{ ...orkan, level: 2 }] }).warning).toBeNull()
   })
 
-  it("weist auf alte Daten erst hin, wenn ein Zeitfenster verpasst wurde", () => {
-    expect(model().notice).toBeNull()
-    // Normale Nacht: 17-Uhr-Daten am nächsten Morgen vor dem 6-Uhr-Abruf sind kein Hinweis wert
-    expect(model({ now: local(26, 5, 50), fetchedAt: local(25, 17, 2) }).notice).toBeNull()
-    expect(model({ now: local(26, 9, 30), fetchedAt: local(25, 17, 2) }).notice).toEqual({ kind: "stale", text: "Stand gestern 17:02" })
-  })
-
-  it("bittet um einen neuen Key, wenn meteoblue ihn ablehnt", () => {
-    expect(model({ keyRejected: true }).notice).toEqual({ kind: "key", text: "meteoblue-Key prüfen · Stand heute 12:05" })
-  })
-
-  it("liefert Warnung und Hinweis getrennt, die Ansicht zeigt die Warnung zuerst", () => {
-    const m = model({ alerts: [orkan], keyRejected: true })
+  it("trennt Warnung und Header: die Warnung steht am Strich, der Datenstand im Header", () => {
+    const m = model({ alerts: [orkan] })
     expect(m.warning?.text).toBe("ORKANBÖEN bis 18:00")
-    expect(m.notice?.kind).toBe("key")
+    expect(m.header.text).toBe("Stand 12:05")
+  })
+})
+
+describe("Header", () => {
+  it("zeigt Ort, frische Ortung und grünen Datenstand, wenn alles nach Plan läuft", () => {
+    expect(model().header).toEqual({ place: "Berlin", locationFresh: true, status: "ok", text: "Stand 12:05" })
   })
 
+  it("übernimmt fehlenden Ortsnamen und den letzten bekannten Ort", () => {
+    expect(model({ place: null, locationFresh: false }).header).toMatchObject({ place: null, locationFresh: false })
+  })
+
+  it("wird gelb, wenn ein Abruf scheiterte, die Wetterdaten aber frisch sind", () => {
+    expect(model({ fetchFailed: true }).header).toMatchObject({ status: "warn", text: "Stand 12:05" })
+  })
+
+  it("wird erst rot, wenn ein Zeitfenster verpasst wurde", () => {
+    // Normale Nacht: 17-Uhr-Daten am nächsten Morgen vor dem 6-Uhr-Abruf sind noch nach Plan
+    expect(model({ now: local(26, 5, 50), forecast: fetched(local(25, 17, 2)) }).header).toMatchObject({
+      status: "ok",
+      text: "Stand gestern 17:02",
+    })
+    expect(model({ now: local(26, 9, 30), forecast: fetched(local(25, 17, 2)), fetchFailed: true }).header).toMatchObject({
+      status: "bad",
+      text: "veraltet · Stand gestern 17:02",
+    })
+  })
+
+  it("bittet um einen neuen Key, auch vor dem Hinweis auf veraltete Daten", () => {
+    expect(model({ keyRejected: true, fetchFailed: true }).header).toMatchObject({
+      status: "bad",
+      text: "meteoblue-Key prüfen · Stand 12:05",
+    })
+    expect(model({ keyRejected: true, now: local(26, 9, 30), forecast: fetched(local(25, 17, 2)) }).header.text).toBe(
+      "meteoblue-Key prüfen · Stand gestern 17:02",
+    )
+  })
+})
+
+describe("Neuzeichnen und Icons", () => {
   it("listet die benötigten Icons", () => {
     const m = model()
     expect(modelIconNames(m)).toHaveLength(m.slots.length + m.days.length)

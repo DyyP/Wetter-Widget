@@ -29,6 +29,7 @@ function describe(report: RefreshReport): string {
     `meteoblue: ${outcome(mb.outcome, mb.error)}${credits}${skipReason(mb.decision)}`,
     `Sunsethue: ${outcome(report.sunsethue.outcome, report.sunsethue.error)}`,
     `DWD-Warnungen: ${outcome(report.warnings.outcome, report.warnings.error)}`,
+    `Ortsname: ${outcome(report.place.outcome, report.place.error)}`,
   ]
   return lines.join("\n")
 }

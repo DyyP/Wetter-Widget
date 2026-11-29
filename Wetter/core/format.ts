@@ -34,9 +34,14 @@ export function localDayNumber(time: number): number {
 
 /** "heute 07:05", "gestern 23:10" oder "24.11. 07:05" relativ zu `now` */
 export function formatRelativeDay(time: number, now: number): string {
+  return localDayNumber(now) === localDayNumber(time) ? `heute ${formatClock(time)}` : formatDataTime(time, now)
+}
+
+/** Kurz für den Datenstand: "07:05" am selben Tag, sonst "gestern 23:10" oder "24.11. 07:05" */
+export function formatDataTime(time: number, now: number): string {
   const days = localDayNumber(now) - localDayNumber(time)
   const clock = formatClock(time)
-  if (days === 0) return `heute ${clock}`
+  if (days === 0) return clock
   if (days === 1) return `gestern ${clock}`
   return `${formatDayMonth(time)} ${clock}`
 }

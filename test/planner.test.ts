@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
 import {
   EMPTY_METEOBLUE,
+  EMPTY_PLACE,
   EMPTY_SOURCE,
   METEOBLUE_PLAN,
   decideMeteoblue,
+  decidePlaceLookup,
   decideSunsethue,
   decideWarnings,
   lastSlotStart,
@@ -11,6 +13,7 @@ import {
   meteoblueFailure,
   meteoblueKeyRejected,
   meteoblueSuccess,
+  placeSuccess,
   sourceFailure,
   type Context,
   type MeteoblueState,
@@ -204,5 +207,26 @@ describe("decideWarnings", () => {
     expect(decideWarnings(s, ctx(at(25, 12, 29), { trigger: "tap" }))).toBe(true)
     expect(decideWarnings(s, ctx(at(25, 12, 30)))).toBe(true)
     expect(decideWarnings(EMPTY_SOURCE, ctx(at(25, 12)))).toBe(true)
+  })
+})
+
+describe("decidePlaceLookup", () => {
+  it("fragt ohne Namen sofort", () => {
+    expect(decidePlaceLookup(EMPTY_PLACE, HOME, at(25, 12))).toBe(true)
+  })
+
+  it("fragt erst nach einem Ortswechsel über 1 km wieder", () => {
+    const known = placeSuccess("Berlin", HOME, at(25, 12))
+    expect(known).toMatchObject({ name: "Berlin", location: HOME, lastError: null })
+    expect(decidePlaceLookup(known, { lat: 49.005, lon: 8.4 }, at(26, 12))).toBe(false)
+    expect(decidePlaceLookup(known, { lat: 49.02, lon: 8.4 }, at(25, 13))).toBe(true)
+  })
+
+  it("wartet nach einem Fehler 30 Minuten und behält den alten Namen", () => {
+    const failed = sourceFailure(placeSuccess("Berlin", HOME, at(25, 12)), at(25, 13), "Ortsname: keine Antwort von iOS")
+    const moved = { lat: 49.1, lon: 8.4 }
+    expect(failed.name).toBe("Berlin")
+    expect(decidePlaceLookup(failed, moved, at(25, 13, 20))).toBe(false)
+    expect(decidePlaceLookup(failed, moved, at(25, 13, 31))).toBe(true)
   })
 })
