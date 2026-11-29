@@ -29,8 +29,15 @@ export interface MeteoblueState extends SourceState {
   lastFailure: MeteoblueFailure | null
 }
 
+/** Ortsname für den Header; `location` ist der Ort, für den er abgefragt wurde */
+export interface PlaceState extends SourceState {
+  /** z. B. "Berlin", null solange unbekannt */
+  name: string | null
+}
+
 export const EMPTY_SOURCE: SourceState = { lastSuccess: null, lastAttempt: null, lastError: null, location: null }
 export const EMPTY_METEOBLUE: MeteoblueState = { ...EMPTY_SOURCE, billedCalls: [], lastFailure: null }
+export const EMPTY_PLACE: PlaceState = { ...EMPTY_SOURCE, name: null }
 
 /**
  * Wer den Abruf auslöst:
@@ -163,6 +170,26 @@ export function decideSunsethue(state: SourceState, ctx: Context): boolean {
   if (localDateString(state.lastSuccess) !== localDateString(ctx.now)) return true
   if (movedFrom(state, ctx.here, 10)) return true
   return state.lastSuccess < lastUtcUpdate(ctx.now - SUNSETHUE_DELAY_MINUTES * MINUTE)
+}
+
+/**
+ * Ortsname über iOS (Reverse Geocoding). Apple begrenzt diese Abfragen,
+ * deshalb nur ohne Namen oder nach einem Ortswechsel, nach Fehlern mit Pause.
+ */
+const PLACE_PLAN = {
+  /** Ab dieser Entfernung zum Ort der letzten Abfrage wird neu gefragt */
+  moveThresholdKm: 1,
+  /** Wartezeit nach einem Fehlversuch */
+  retryMinutes: 30,
+} as const
+
+export function decidePlaceLookup(state: PlaceState, here: Coordinates, now: number): boolean {
+  if (inRetryWait(state, now, PLACE_PLAN.retryMinutes)) return false
+  return state.name === null || state.location === null || distanceKm(here, state.location) > PLACE_PLAN.moveThresholdKm
+}
+
+export function placeSuccess(name: string, here: Coordinates, now: number): PlaceState {
+  return { ...sourceSuccess(here, now), name }
 }
 
 /** DWD-Warnungen sind kostenlos: alle 30 Minuten, bei Ortswechsel und bei jedem Antippen. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addDays, distanceKm, localDateString, roundCoordinates, weekday } from "../Wetter/core/geo"
+import { addDays, distanceKm, localDateString, placeName, roundCoordinates, weekday } from "../Wetter/core/geo"
 
 describe("Koordinaten", () => {
   it("rundet auf etwa 100 m", () => {
@@ -23,5 +23,18 @@ describe("Kalendertage", () => {
   it("kennt Wochentage und den lokalen Tag", () => {
     expect(weekday("2026-11-25")).toBe(3) // Mittwoch
     expect(localDateString(new Date(2026, 10, 25, 23, 59).getTime())).toBe("2026-11-25")
+  })
+})
+
+describe("placeName", () => {
+  it("nimmt die Stadt, sonst Landkreis, sonst Bundesland", () => {
+    expect(placeName({ locality: "Berlin", subAdministrativeArea: "Berlin", administrativeArea: "Berlin" })).toBe("Berlin")
+    expect(placeName({ locality: " ", subAdministrativeArea: "Landkreis Uckermark", administrativeArea: "Brandenburg" })).toBe("Landkreis Uckermark")
+    expect(placeName({ administrativeArea: "Brandenburg" })).toBe("Brandenburg")
+  })
+
+  it("liefert null, wenn iOS keinen Namen kennt", () => {
+    expect(placeName(undefined)).toBeNull()
+    expect(placeName({})).toBeNull()
   })
 })

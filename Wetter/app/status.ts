@@ -21,6 +21,7 @@ export async function showStatus(): Promise<void> {
     `Abrufe in 7 Tagen: ${weekCalls} von ${METEOBLUE_PLAN.weeklyBudget}`,
     `Sunsethue: ${sourceLine(store.sunsethue, now)}`,
     `DWD-Warnungen: ${sourceLine(store.warnings, now)}`,
+    `Ortsname ${store.place.name ?? "unbekannt"}: ${sourceLine(store.place, now)}`,
     "",
     run === null ? "Widget: noch kein Durchlauf" : `Widget ${formatRelativeDay(run.time, now)}: ${run.result}`,
     ...(run?.error == null ? [] : [`Abruf abgebrochen: ${run.error}`]),

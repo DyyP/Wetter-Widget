@@ -3,7 +3,7 @@
 import type { Alert } from "../core/dwd"
 import type { Coordinates } from "../core/geo"
 import type { Forecast } from "../core/meteoblue"
-import { EMPTY_METEOBLUE, EMPTY_SOURCE, type MeteoblueState, type SourceState } from "../core/planner"
+import { EMPTY_METEOBLUE, EMPTY_PLACE, EMPTY_SOURCE, type MeteoblueState, type PlaceState, type SourceState } from "../core/planner"
 import type { SunEvent } from "../core/sunsethue"
 import { readJson, sharedDirectory, writeJson } from "./storage"
 
@@ -11,6 +11,8 @@ export interface PlannerStore {
   meteoblue: MeteoblueState
   sunsethue: SourceState
   warnings: SourceState
+  /** Ortsname für den Header */
+  place: PlaceState
   /** Letzter bekannter Ort, falls die Ortung scheitert */
   lastLocation: Coordinates | null
 }
@@ -45,6 +47,7 @@ export async function loadPlanner(): Promise<PlannerStore> {
     meteoblue: known(EMPTY_METEOBLUE, stored?.meteoblue),
     sunsethue: known(EMPTY_SOURCE, stored?.sunsethue),
     warnings: known(EMPTY_SOURCE, stored?.warnings),
+    place: known(EMPTY_PLACE, stored?.place),
     lastLocation: stored?.lastLocation ?? null,
   }
 }

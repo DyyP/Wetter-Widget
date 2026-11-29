@@ -10,15 +10,21 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 | M2 | Widget im bisherigen Look mit Abruf-Planer, Sonnen-Slot und DWD-Warnungen | erledigt (0.2.7) |
 | M3 | Look-Feinschliff: Strich, Hintergrund, Regenzeilen nur bei Bedarf, volle Breite, Antippen aktualisiert | erledigt (0.2.9) |
 | M4 | Langzeitbetrieb: Code-Review, Budget auch bei Fehlern sicher, Hinweis bei abgelaufenem Key, Reisen ins Ausland | erledigt (1.0.0) |
+| M5 | Header mit Ort und Datenstand, Icons passen sich der Höhe an | erledigt (1.1.0) |
 
 ## Was das Widget zeigt
 
+- **Header:** links die erkannte Stadt mit Pfeil, rechts ein Farbpunkt mit dem Datenstand.
+  - Pfeil gefüllt: iOS hat gerade einen Ort geliefert. Pfeil leer: Das Widget nimmt den letzten bekannten Ort (Ortung gescheitert oder für Widgets nicht erlaubt).
+  - Grün „Stand 12:01“: alles nach Plan.
+  - Gelb „Stand 12:01“: Ein Abruf (meteoblue, Sunsethue oder DWD) ist zuletzt gescheitert, die Wetterdaten sind aber noch frisch. Bei DWD könnte dann eine neue Warnung fehlen.
+  - Rot „veraltet · Stand …“: Ein Abruf-Zeitfenster wurde verpasst (Daten älter als 16 Stunden).
+  - Rot „meteoblue-Key prüfen · Stand …“: meteoblue lehnt den Key ab.
 - **Stundenreihe:** JETZT plus die nächsten Stunden mit meteoblue-Icon (Tag/Nacht), Temperatur, gefühlter Temperatur und Regen.
 - **Sonnen-Slot:** Sonnenauf- oder -untergang als eigene Spalte in der Zeitleiste. Er zeigt das Wetter-Icon dieser Stunde als Tag-Variante, die Qualität von Sunsethue in % und eine deutsche Bewertung. Ohne Sunsethue berechnet das Widget die Uhrzeit selbst.
 - **Tagesreihe:** HEUTE plus 4 Tage mit Icon, Max/Min und Regen. Für heute bis übermorgen gibt es einen Punkt in der Farbe der Sonnenuntergangs-Qualität.
-- **Trenner:** feiner Strich zwischen Stunden und Tagen. Bei amtlichen DWD-Unwettern ab Stufe 3 wird er zur farbigen Warnzeile mit Text. Sonst steht vorne am Strich ein Hinweis, falls nötig:
-  - „meteoblue-Key prüfen · Stand …“ in Orange, wenn meteoblue den Key ablehnt
-  - „Stand …“, wenn mindestens ein Abruf-Zeitfenster verpasst wurde (Daten älter als 16 Stunden)
+- **Trenner:** feiner Strich zwischen Stunden und Tagen. Bei amtlichen DWD-Unwettern ab Stufe 3 wird er zur farbigen Warnzeile mit Text.
+- **Größen:** Die Icons sind so groß wie im bisherigen Script. Nur wenn beide Reihen eine Regenzeile brauchen, werden sie etwas kleiner, damit alles in das Widget passt. Freier Platz verteilt sich gleichmäßig zwischen Header, Stunden, Strich und Tagen.
 - **Antippen** prüft im Hintergrund Ort und Datenstand: Ortswechsel über 5 km oder meteoblue-Daten älter als 3 Stunden werden neu geholt (im Rahmen des Budgets), DWD-Warnungen immer; danach zeichnet sich das Widget neu.
 
 ## Wie es aktuell bleibt
@@ -26,12 +32,13 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 - **meteoblue:** um 06, 12 und 17 Uhr (beim ersten Widget-Durchlauf danach) und bei Ortswechsel über 5 km. Höchstens 23 Abrufe in 7 Tagen, das sind hochgerechnet 9,6 Mio. der 10 Mio. Credits pro Jahr. Ein Abruf kostet laut Header `MB-Credits-Accounted` 8.000 Credits.
 - **Dazwischen:** Das Widget berechnet zu jeder vollen Stunde aus den gespeicherten Stundenwerten neu, „JETZT“ stimmt also immer.
 - **Sunsethue:** nach jedem seiner 6-Stunden-Updates.
+- **Ortsname:** von iOS, nur ohne Namen oder nach einem Ortswechsel über 1 km. Apple begrenzt diese Abfragen, nach einem Fehler wartet das Widget 30 Minuten und zeigt so lange den alten Namen.
 - **DWD-Warnungen:** alle 30 Minuten. Außerhalb Deutschlands gibt es keine DWD-Warnungen, das Widget zeigt dort einfach keine.
 - **Nach Fehlern:** Bei Netz- oder Serverproblemen versucht es meteoblue nach 20 Minuten erneut. Lehnt meteoblue den Key oder die Anfrage ab oder ist die Antwort unbrauchbar, erst im nächsten Zeitfenster. Unbrauchbare Antworten zählen ins Budget, weil meteoblue sie abrechnet. So bleibt das Jahreskontingent auch dann sicher, wenn meteoblue etwas ändert.
 
 ## Langzeitbetrieb
 
-- **meteoblue-Key:** Der kostenlose Zugang gilt ein Jahr ab Aktivierung, mit 10 Mio. Credits. Danach lehnt meteoblue den Key ab. Das Widget zeigt dann „meteoblue-Key prüfen“ am Trenner und die letzten Daten weiter, bis sie nach 7 Tagen auslaufen. Abhilfe: auf [my.meteoblue.com](https://my.meteoblue.com) den Zugang verlängern oder Credits kaufen, den Key im Script unter **API-Keys einrichten** eintragen. Direkt danach bietet das Script an, zu aktualisieren.
+- **meteoblue-Key:** Der kostenlose Zugang gilt ein Jahr ab Aktivierung, mit 10 Mio. Credits. Danach lehnt meteoblue den Key ab. Das Widget zeigt dann „meteoblue-Key prüfen“ in Rot im Header und die letzten Daten weiter, bis sie nach 7 Tagen auslaufen. Abhilfe: auf [my.meteoblue.com](https://my.meteoblue.com) den Zugang verlängern oder Credits kaufen, den Key im Script unter **API-Keys einrichten** eintragen. Direkt danach bietet das Script an, zu aktualisieren.
 - **Sunsethue:** kostenlos 1.000 Credits pro Tag, das Widget braucht etwa 150.
 - **DWD über Bright Sky:** kostenlos, ohne Key.
 - **Wenn etwas nicht stimmt:** **Status anzeigen** im Script nennt pro Quelle den letzten Abruf und den letzten Fehler, das Budget der letzten 7 Tage und den letzten Widget-Durchlauf.
@@ -74,11 +81,11 @@ Wetter/                 Das Scripting-Script (Remote-Quelle der App)
     model.ts            Was das Widget zeigt
     picto.ts            Namen der meteoblue-Icons
     svg.ts              Löst <use>-Verweise der Icons für den Scripting-Renderer auf
-    format.ts, geo.ts   Formatierung, Koordinaten, Kalendertage
+    format.ts, geo.ts   Formatierung, Koordinaten, Kalendertage, Ortsname
   data/refresh.ts       Abrufablauf für Widget und App
-  platform/             Dünne Hüllen um Scripting-APIs: Speicher, Netz, Ortung, Schlüsselbund, Icons
+  platform/             Dünne Hüllen um Scripting-APIs: Speicher, Netz, Ortung und Ortsname, Schlüsselbund, Icons
   app/                  Menü, Keys, Aktualisieren, Status
-  ui/                   theme.ts (alle Design-Tokens) und die Widget-Ansicht
+  ui/                   theme.ts (Design-Tokens und Raster aus Breite und Höhe) und die Widget-Ansicht
 test/                   Vitest-Tests für core/
 types/scripting.d.ts    Typen der genutzten Scripting-APIs
 ```

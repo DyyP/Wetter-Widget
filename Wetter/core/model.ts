@@ -5,7 +5,7 @@
  */
 
 import { alertText, relevantAlerts, type Alert, type WarningLevel } from "./dwd"
-import { formatClock, formatRelativeDay } from "./format"
+import { formatClock, formatDataTime } from "./format"
 import { addDays, localDateString, weekday } from "./geo"
 import type { Forecast, HourlyPoint } from "./meteoblue"
 import { dailyIconName, hourlyIconName, isDailyPictocode, isHourlyPictocode } from "./picto"
@@ -19,8 +19,8 @@ const DAY_COUNT = 5
 /** Ein gerade vergangenes Sonnenereignis bleibt so lange sichtbar (wie bisher) */
 const SUN_GRACE_MS = 10 * 60_000
 /**
- * Ab diesem Alter der Daten erscheint „Stand …“: wenn mindestens ein
- * Abruf-Zeitfenster verpasst wurde. Längste planmäßige Pause (17 → 6 Uhr,
+ * Ab diesem Alter gelten die Wetterdaten als veraltet: mindestens ein
+ * Abruf-Zeitfenster wurde verpasst. Längste planmäßige Pause (17 → 6 Uhr,
  * 13 h) plus 3 h Puffer, weil iOS Widget-Durchläufe auch mal verschiebt.
  */
 const STALE_AFTER_MS = longestSlotGap(METEOBLUE_PLAN.slotHours) + 3 * 3_600_000
@@ -72,13 +72,20 @@ export interface WarningRow {
 }
 
 /**
- * Hinweis am Trenner, wenn keine Warnung da ist:
- * - "key": meteoblue lehnt den Key ab, die Daten werden nicht mehr frisch
- * - "stale": mindestens ein Abruf-Zeitfenster wurde verpasst
+ * Zustand der Daten als Farbpunkt im Header:
+ * - "ok": alles nach Plan
+ * - "warn": ein Abruf ist zuletzt gescheitert, die Wetterdaten sind aber noch frisch
+ * - "bad": Wetterdaten veraltet oder meteoblue lehnt den Key ab
  */
-export interface Notice {
-  kind: "key" | "stale"
-  /** "meteoblue-Key prüfen · Stand gestern 17:02", "Stand gestern 17:02" */
+export type DataStatus = "ok" | "warn" | "bad"
+
+export interface Header {
+  /** Stadt, null solange iOS keinen Namen geliefert hat */
+  place: string | null
+  /** iOS hat in diesem Durchlauf einen Ort geliefert; sonst gilt der letzte bekannte */
+  locationFresh: boolean
+  status: DataStatus
+  /** "Stand 12:01", "veraltet · Stand gestern 17:02", "meteoblue-Key prüfen · Stand 24.11. 17:02" */
   text: string
 }
 
@@ -92,8 +99,8 @@ export interface WidgetModel {
   hourRainRow: boolean
   /** Ob die Tagesreihe eine Regenzeile braucht */
   dayRainRow: boolean
+  header: Header
   warning: WarningRow | null
-  notice: Notice | null
   /** Wann das Widget frühestens neu gezeichnet werden soll: Beginn der nächsten Stunde */
   nextRefresh: number
 }
@@ -102,18 +109,22 @@ export type ModelResult = { ok: true; model: WidgetModel } | { ok: false; reason
 
 export interface ModelInput {
   now: number
-  forecast: Forecast | null
-  /** Zeitpunkt des meteoblue-Abrufs */
-  fetchedAt: number | null
+  /** meteoblue-Vorhersage mit dem Zeitpunkt ihres Abrufs */
+  forecast: { value: Forecast; fetchedAt: number } | null
   sunEvents: SunEvent[]
   alerts: Alert[]
+  place: string | null
+  locationFresh: boolean
+  /** Der letzte Versuch mindestens einer Quelle (meteoblue, Sunsethue, DWD) ist gescheitert */
+  fetchFailed: boolean
   /** meteoblue hat den Key beim letzten Versuch abgelehnt */
   keyRejected: boolean
 }
 
 export function buildModel(input: ModelInput): ModelResult {
-  const { now, forecast } = input
-  if (forecast === null) return { ok: false, reason: "no-data" }
+  const { now } = input
+  if (input.forecast === null) return { ok: false, reason: "no-data" }
+  const forecast = input.forecast.value
 
   const nowIndex = forecast.hourly.findIndex((h) => h.time <= now && now < h.time + 3_600_000)
   if (nowIndex < 0) return { ok: false, reason: "outdated" }
@@ -138,8 +149,8 @@ export function buildModel(input: ModelInput): ModelResult {
       days,
       hourRainRow: visibleSlots.some((slot) => slot.kind === "sun" || slot.rain !== null),
       dayRainRow: days.some((day) => day.rain !== null),
+      header: headerFor(input, input.forecast.fetchedAt),
       warning,
-      notice: noticeFor(input),
       nextRefresh: startOfNextHour(now),
     },
   }
@@ -150,11 +161,15 @@ export function modelIconNames(model: WidgetModel): string[] {
   return [...model.slots.map((slot) => slot.icon), ...model.days.map((day) => day.icon)]
 }
 
-function noticeFor({ now, fetchedAt, keyRejected }: ModelInput): Notice | null {
-  if (fetchedAt === null) return keyRejected ? { kind: "key", text: "meteoblue-Key prüfen" } : null
-  const stand = `Stand ${formatRelativeDay(fetchedAt, now)}`
-  if (keyRejected) return { kind: "key", text: `meteoblue-Key prüfen · ${stand}` }
-  return now - fetchedAt > STALE_AFTER_MS ? { kind: "stale", text: stand } : null
+/** Ein abgelehnter Key wiegt schwerer als veraltete Daten, beides schwerer als ein einzelner Fehlschlag. */
+function headerFor(input: ModelInput, fetchedAt: number): Header {
+  const stand = `Stand ${formatDataTime(fetchedAt, input.now)}`
+  const [status, text]: [DataStatus, string] = input.keyRejected
+    ? ["bad", `meteoblue-Key prüfen · ${stand}`]
+    : input.now - fetchedAt > STALE_AFTER_MS
+      ? ["bad", `veraltet · ${stand}`]
+      : [input.fetchFailed ? "warn" : "ok", stand]
+  return { place: input.place, locationFresh: input.locationFresh, status, text }
 }
 
 function hourSlot(hour: HourlyPoint, isNow: boolean): HourSlot {

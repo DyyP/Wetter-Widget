@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatClock, formatDayMonth, formatRelativeDay, formatThousands, maskSecret, pad2 } from "../Wetter/core/format"
+import { formatClock, formatDataTime, formatDayMonth, formatRelativeDay, formatThousands, maskSecret, pad2 } from "../Wetter/core/format"
 
 // Lokale Zeit über den Date-Konstruktor: unabhängig von der Zeitzone der Testumgebung
 const local = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute).getTime()
@@ -26,6 +26,12 @@ describe("Zeitangaben", () => {
     expect(formatRelativeDay(local(25, 0, 1), now)).toBe("heute 00:01")
     expect(formatRelativeDay(local(24, 23, 10), now)).toBe("gestern 23:10")
     expect(formatRelativeDay(local(2, 8, 0), now)).toBe("02.11. 08:00")
+  })
+
+  it("zeigt den Datenstand am selben Tag nur als Uhrzeit", () => {
+    expect(formatDataTime(local(25, 12, 1), now)).toBe("12:01")
+    expect(formatDataTime(local(24, 17, 2), now)).toBe("gestern 17:02")
+    expect(formatDataTime(local(23, 17, 2), now)).toBe("23.11. 17:02")
   })
 })
 
