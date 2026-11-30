@@ -1,7 +1,8 @@
 /**
  * Design-Tokens des Widgets. Werte aus deinem bisherigen Script, ergänzt um
  * die gewählten Vorschläge A (bündiges Raster), B (lesbarer Sonnen-Slot),
- * E (Warnung mit Klartext), F (Sonnenuntergang an den Tagen) und den Header.
+ * E (Warnung mit Klartext), F (Sonnenuntergang an den Tagen), den Header
+ * und warm/kühl für Höchst- und Tiefstwerte.
  * Jede Änderung am Look beginnt hier.
  */
 
@@ -40,6 +41,10 @@ export const theme = {
     text: "#ffffff",
     textDim: "rgba(255,255,255,0.65)",
     rain: "#5cb5ff",
+    /** Höchstwert in der Tagesreihe (Amber); die gefühlte Temperatur bleibt gedimmt */
+    temperatureMax: "#ffb340",
+    /** Tiefstwert in der Tagesreihe (Periwinkle), bewusst weit weg vom Regen-Blau */
+    temperatureMin: "#a9b4ff",
     nowBackground: "rgba(255,255,255,0.07)",
     sunBackground: "rgba(36,24,0,0.9)",
     quality,
@@ -49,10 +54,11 @@ export const theme = {
   layout: {
     /** Abstand der Reihen zum linken und rechten Widget-Rand */
     sideMargin: 6,
-    /** Abstand des Headers zum linken und rechten Rand, wegen der runden Ecken größer */
-    headerInset: 12,
-    /** Innenabstand oben und unten */
-    widgetPaddingVertical: 3,
+    /** Abstand des Headers zum linken und rechten Rand: Apples Standardrand, frei von den runden Ecken */
+    headerInset: 16,
+    /** Innenabstand oben (Header) und unten */
+    widgetPaddingTop: 5,
+    widgetPaddingBottom: 3,
     /** Mindestabstand zwischen Header, Stunden, Strich und Tagen; freier Platz verteilt sich darauf */
     rowSpacing: 2,
     slotCornerRadius: 8,
@@ -92,6 +98,8 @@ const BASE = { rowWidth: 312, hourIconWidth: 36, dayIconWidth: 30 }
 const LINE_HEIGHT = 1.2
 /** Puffer in pt für Rundungen und die geschätzte Zeilenhöhe */
 const HEIGHT_RESERVE = 3
+/** Icons wachsen mit freiem Platz höchstens auf das 1,2-Fache des Rasters, sonst werden sie in den Spalten zu wuchtig */
+const MAX_ICON_GROWTH = 1.2
 
 export interface Grid {
   rowWidth: number
@@ -109,15 +117,15 @@ export interface ExtraRows {
 
 /**
  * Raster für die tatsächliche Widget-Größe in pt. Die Breite bestimmt die
- * Spalten. Die Icons sind so groß wie im bisherigen Raster, außer die Höhe
- * reicht dafür nicht: Dann bekommen sie, was nach Header, Textzeilen, Strich
- * und Abständen übrig bleibt, im selben Verhältnis Stunde zu Tag.
+ * Spalten. Die Icons bekommen die Höhe, die nach Header, Textzeilen, Strich
+ * und Mindestabständen übrig bleibt, im Verhältnis Stunde zu Tag des
+ * bisherigen Rasters, höchstens das 1,2-Fache davon.
  */
 export function gridFor(size: { width: number; height: number }, extraRows: ExtraRows): Grid {
   const rowWidth = size.width > 0 ? Math.max(BASE.rowWidth, size.width - 2 * theme.layout.sideMargin) : BASE.rowWidth
   const widthScale = rowWidth / BASE.rowWidth
   const heightScale = size.height > 0 ? iconHeightBudget(size.height, extraRows) / PICTO_ASPECT / (BASE.hourIconWidth + BASE.dayIconWidth) : widthScale
-  const iconScale = Math.max(0, Math.min(widthScale, heightScale))
+  const iconScale = Math.max(0, Math.min(widthScale * MAX_ICON_GROWTH, heightScale))
   return {
     rowWidth,
     hourColumnWidth: rowWidth / 6,
@@ -135,7 +143,8 @@ function iconHeightBudget(height: number, extraRows: ExtraRows): number {
   const hourText = line(fonts.label) + line(fonts.temperature) + (extraRows.hour ? line(fonts.rain) : 0) + 2 * layout.slotPaddingVertical
   const dayText = line(fonts.label) + line(fonts.temperature) + (extraRows.day ? line(fonts.rain) : 0)
   const fixed =
-    2 * layout.widgetPaddingVertical +
+    layout.widgetPaddingTop +
+    layout.widgetPaddingBottom +
     line(fonts.header) +
     3 * layout.rowSpacing +
     layout.dividerHeight +

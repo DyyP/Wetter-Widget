@@ -136,7 +136,19 @@ describe("Unwetterwarnung", () => {
 
 describe("Header", () => {
   it("zeigt Ort, frische Ortung und grünen Datenstand, wenn alles nach Plan läuft", () => {
-    expect(model().header).toEqual({ place: "Berlin", locationFresh: true, status: "ok", text: "Stand 12:05" })
+    expect(model().header).toEqual({ place: "Berlin", locationFresh: true, sun: null, status: "ok", text: "Stand 12:05" })
+  })
+
+  it("zeigt das nächste Sonnenereignis nur, wenn es nicht schon in der Zeitleiste steht", () => {
+    const sunrise: SunEvent = { type: "sunrise", date: "2026-11-26", time: local(26, 7, 52), quality: 0.64, qualityText: "Good" }
+    // 15:20: Untergang 16:01 steht als Slot in der Zeitleiste, der Header bleibt frei
+    expect(model({ sunEvents: [sunrise] }).header.sun).toBeNull()
+    // 21:05: Nächstes Ereignis ist der Aufgang morgen, er kommt in den Header
+    const night = model({ now: local(25, 21, 5), sunEvents: [sunrise] })
+    expect(night.slots.some((slot) => slot.kind === "sun")).toBe(false)
+    expect(night.header.sun).toEqual({ type: "sunrise", label: "07:52", quality: 0.64, level: "medium" })
+    // Vormittags liegt der Untergang hinter der Zeitleiste: ohne Sunsethue selbst berechnet
+    expect(model({ now: local(25, 9, 10) }).header.sun).toMatchObject({ type: "sunset", quality: null, level: null })
   })
 
   it("übernimmt fehlenden Ortsnamen und den letzten bekannten Ort", () => {

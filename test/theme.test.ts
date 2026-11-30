@@ -17,7 +17,7 @@ function contentHeight(height: number, extra: { hour: boolean; day: boolean }): 
   const line = (size: number) => size * 1.19
   const hour = line(fonts.label) + grid.hourIconWidth * PICTO_ASPECT + line(fonts.temperature) + (extra.hour ? line(fonts.rain) : 0) + 2 * layout.slotPaddingVertical
   const day = line(fonts.label) + grid.dayIconWidth * PICTO_ASPECT + line(fonts.temperature) + (extra.day ? line(fonts.rain) : 0)
-  return 2 * layout.widgetPaddingVertical + line(fonts.header) + 3 * layout.rowSpacing + layout.dividerHeight + hour + day
+  return layout.widgetPaddingTop + layout.widgetPaddingBottom + line(fonts.header) + 3 * layout.rowSpacing + layout.dividerHeight + hour + day
 }
 
 describe("gridFor", () => {
@@ -28,19 +28,24 @@ describe("gridFor", () => {
     expect(grid.dayColumnWidth * 5).toBeCloseTo(322)
   })
 
-  it("lässt die Icons ohne Zusatzzeilen so groß wie bisher", () => {
-    const grid = gridFor(MEDIUM, NO_EXTRA)
-    expect(grid.hourIconWidth).toBeCloseTo(36 * (322 / 312))
-    expect(grid.dayIconWidth).toBeCloseTo(30 * (322 / 312))
+  it("lässt die Icons mit freiem Platz wachsen, höchstens auf das 1,2-Fache", () => {
+    const base = 36 * (322 / 312)
+    const roomy = gridFor(MEDIUM, NO_EXTRA)
+    expect(roomy.hourIconWidth).toBeCloseTo(base * 1.2)
+    expect(roomy.dayIconWidth).toBeCloseTo(30 * (322 / 312) * 1.2)
+    // Wie auf deinem Screenshot: Regen nur in der Tagesreihe, Icons trotzdem größer als bisher
+    const oneExtra = gridFor(MEDIUM, { hour: false, day: true })
+    expect(oneExtra.hourIconWidth).toBeGreaterThan(base)
+    expect(oneExtra.hourIconWidth).toBeLessThan(base * 1.2)
   })
 
-  it("verkleinert die Icons nur so weit, dass auch der engste Fall in 159 pt passt", () => {
-    const tight = gridFor(MEDIUM, BOTH_EXTRA)
-    expect(tight.hourIconWidth).toBeLessThan(36 * (322 / 312))
-    expect(tight.hourIconWidth).toBeGreaterThan(34)
-    expect(tight.hourIconWidth / tight.dayIconWidth).toBeCloseTo(36 / 30)
-    expect(contentHeight(MEDIUM.height, BOTH_EXTRA)).toBeLessThanOrEqual(MEDIUM.height)
-    expect(contentHeight(MEDIUM.height, NO_EXTRA)).toBeLessThanOrEqual(MEDIUM.height)
+  it("passt in jedem Fall in 159 pt, Stunden und Tage im festen Verhältnis", () => {
+    for (const extra of [NO_EXTRA, { hour: true, day: false }, { hour: false, day: true }, BOTH_EXTRA]) {
+      expect(contentHeight(MEDIUM.height, extra)).toBeLessThanOrEqual(MEDIUM.height)
+      const grid = gridFor(MEDIUM, extra)
+      expect(grid.hourIconWidth / grid.dayIconWidth).toBeCloseTo(36 / 30)
+    }
+    expect(gridFor(MEDIUM, BOTH_EXTRA).hourIconWidth).toBeGreaterThan(33)
   })
 
   it("wächst auf größeren iPhones mit", () => {

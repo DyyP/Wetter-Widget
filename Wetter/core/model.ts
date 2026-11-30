@@ -39,17 +39,21 @@ export interface HourSlot {
   rain: string | null
 }
 
-export interface SunSlot {
-  kind: "sun"
+/** Sonnenauf- oder -untergang mit Qualität von Sunsethue */
+export interface SunInfo {
   type: SunEventType
   /** "16:38" */
   label: string
-  /** Wetter der Stunde des Ereignisses, immer als Tag-Variante */
-  icon: string
   /** 0–1, null ohne Sunsethue-Daten */
   quality: number | null
-  qualityLabel: string | null
   level: QualityLevel | null
+}
+
+export interface SunSlot extends SunInfo {
+  kind: "sun"
+  /** Wetter der Stunde des Ereignisses, immer als Tag-Variante */
+  icon: string
+  qualityLabel: string | null
 }
 
 export type Slot = HourSlot | SunSlot
@@ -84,6 +88,8 @@ export interface Header {
   place: string | null
   /** iOS hat in diesem Durchlauf einen Ort geliefert; sonst gilt der letzte bekannte */
   locationFresh: boolean
+  /** Nächstes Sonnenereignis, wenn es nicht schon als Slot in der Zeitleiste steht */
+  sun: SunInfo | null
   status: DataStatus
   /** "Stand 12:01", "veraltet · Stand gestern 17:02", "meteoblue-Key prüfen · Stand 24.11. 17:02" */
   text: string
@@ -131,10 +137,11 @@ export function buildModel(input: ModelInput): ModelResult {
   const hours = forecast.hourly.slice(nowIndex, nowIndex + SLOT_COUNT).filter((h) => isHourlyPictocode(h.pictocode))
 
   const slots: Slot[] = hours.map((hour, i) => hourSlot(hour, i === 0))
-  const sun = nextSunSlot(input, forecast, hours)
-  if (sun !== null) {
+  const sun = nextSunEvent(input, forecast)
+  const sunHour = sun === null ? undefined : sunSlotHour(sun.time, hours)
+  if (sun !== null && sunHour !== undefined) {
     const at = hours.findIndex((h) => h.time > sun.time)
-    slots.splice(at < 0 ? slots.length : at, 0, sun.slot)
+    slots.splice(at < 0 ? slots.length : at, 0, sunSlot(sun, sunHour))
   }
 
   const warningAlert = relevantAlerts(input.alerts, now)[0]
@@ -149,7 +156,8 @@ export function buildModel(input: ModelInput): ModelResult {
       days,
       hourRainRow: visibleSlots.some((slot) => slot.kind === "sun" || slot.rain !== null),
       dayRainRow: days.some((day) => day.rain !== null),
-      header: headerFor(input, input.forecast.fetchedAt),
+      // Steht das Sonnenereignis nicht als Slot in der Zeitleiste, zeigt es der Header
+      header: headerFor(input, input.forecast.fetchedAt, sun !== null && sunHour === undefined ? sunInfo(sun) : null),
       warning,
       nextRefresh: startOfNextHour(now),
     },
@@ -162,14 +170,14 @@ export function modelIconNames(model: WidgetModel): string[] {
 }
 
 /** Ein abgelehnter Key wiegt schwerer als veraltete Daten, beides schwerer als ein einzelner Fehlschlag. */
-function headerFor(input: ModelInput, fetchedAt: number): Header {
+function headerFor(input: ModelInput, fetchedAt: number, sun: SunInfo | null): Header {
   const stand = `Stand ${formatDataTime(fetchedAt, input.now)}`
   const [status, text]: [DataStatus, string] = input.keyRejected
     ? ["bad", `meteoblue-Key prüfen · ${stand}`]
     : input.now - fetchedAt > STALE_AFTER_MS
       ? ["bad", `veraltet · ${stand}`]
       : [input.fetchFailed ? "warn" : "ok", stand]
-  return { place: input.place, locationFresh: input.locationFresh, status, text }
+  return { place: input.place, locationFresh: input.locationFresh, sun, status, text }
 }
 
 function hourSlot(hour: HourlyPoint, isNow: boolean): HourSlot {
@@ -184,19 +192,20 @@ function hourSlot(hour: HourlyPoint, isNow: boolean): HourSlot {
   }
 }
 
-/**
- * Nächstes Sonnenereignis im sichtbaren Zeitraum. Die Zeit kommt von
- * Sunsethue, ohne Sunsethue aus der eigenen Berechnung.
- */
-function nextSunSlot(input: ModelInput, forecast: Forecast, hours: HourlyPoint[]): { time: number; slot: SunSlot } | null {
-  // Der Sonnen-Slot verdrängt die letzte Stunde. Damit er selbst sichtbar
-  // bleibt, muss das Ereignis vor dem Ende der vorletzten Stunde liegen.
-  const lastVisible = hours[Math.min(hours.length, SLOT_COUNT - 1) - 1]
-  if (lastVisible === undefined) return null
-  const windowEnd = lastVisible.time + 3_600_000
-  const today = localDateString(input.now)
+interface SunEventTime {
+  type: SunEventType
+  time: number
+  /** Daten von Sunsethue, null ohne Sunsethue */
+  event: SunEvent | null
+}
 
-  const candidates: { type: SunEventType; time: number; event: SunEvent | null }[] = []
+/**
+ * Nächstes Sonnenereignis ab jetzt; ein gerade vergangenes bleibt kurz
+ * sichtbar. Die Zeit kommt von Sunsethue, ohne Sunsethue aus der eigenen Berechnung.
+ */
+function nextSunEvent(input: ModelInput, forecast: Forecast): SunEventTime | null {
+  const today = localDateString(input.now)
+  const candidates: SunEventTime[] = []
   for (const date of [today, addDays(today, 1)]) {
     const local = sunTimes(date, forecast.latitude, forecast.longitude)
     for (const type of ["sunrise", "sunset"] as const) {
@@ -205,26 +214,33 @@ function nextSunSlot(input: ModelInput, forecast: Forecast, hours: HourlyPoint[]
       if (time !== null) candidates.push({ type, time, event })
     }
   }
+  return candidates.filter((c) => c.time >= input.now - SUN_GRACE_MS).sort((a, b) => a.time - b.time)[0] ?? null
+}
 
-  const next = candidates
-    .filter((c) => c.time >= input.now - SUN_GRACE_MS && c.time < windowEnd)
-    .sort((a, b) => a.time - b.time)[0]
-  if (next === undefined) return null
+/**
+ * Stunde, deren Wetter ein Sonnen-Slot zeigt; undefined, wenn das Ereignis
+ * nicht in die Zeitleiste kommt. Der Slot verdrängt die letzte Stunde; damit
+ * er selbst sichtbar bleibt, muss das Ereignis vor dem Ende der vorletzten
+ * Stunde liegen. Ein gerade vergangenes Ereignis zeigt das Wetter der ersten Stunde.
+ */
+function sunSlotHour(time: number, hours: HourlyPoint[]): HourlyPoint | undefined {
+  const lastVisible = hours[Math.min(hours.length, SLOT_COUNT - 1) - 1]
+  if (lastVisible === undefined || time >= lastVisible.time + 3_600_000) return undefined
+  return hours.find((h) => h.time <= time && time < h.time + 3_600_000) ?? hours[0]
+}
 
-  const hour = hours.find((h) => h.time <= next.time && next.time < h.time + 3_600_000) ?? hours[0]
-  if (hour === undefined) return null
-  const quality = next.event?.quality ?? null
+function sunInfo({ type, time, event }: SunEventTime): SunInfo {
+  const quality = event?.quality ?? null
+  return { type, label: formatClock(time), quality, level: quality === null ? null : qualityLevel(quality) }
+}
+
+function sunSlot(sun: SunEventTime, hour: HourlyPoint): SunSlot {
+  const info = sunInfo(sun)
   return {
-    time: next.time,
-    slot: {
-      kind: "sun",
-      type: next.type,
-      label: formatClock(next.time),
-      icon: hourlyIconName(hour.pictocode, true),
-      quality,
-      qualityLabel: quality === null ? null : qualityLabel(quality, next.event?.qualityText ?? null),
-      level: quality === null ? null : qualityLevel(quality),
-    },
+    ...info,
+    kind: "sun",
+    icon: hourlyIconName(hour.pictocode, true),
+    qualityLabel: info.quality === null ? null : qualityLabel(info.quality, sun.event?.qualityText ?? null),
   }
 }
 

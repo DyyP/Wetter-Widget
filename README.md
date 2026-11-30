@@ -11,10 +11,12 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 | M3 | Look-Feinschliff: Strich, Hintergrund, Regenzeilen nur bei Bedarf, volle Breite, Antippen aktualisiert | erledigt (0.2.9) |
 | M4 | Langzeitbetrieb: Code-Review, Budget auch bei Fehlern sicher, Hinweis bei abgelaufenem Key, Reisen ins Ausland | erledigt (1.0.0) |
 | M5 | Header mit Ort und Datenstand, Icons passen sich der Höhe an | erledigt (1.1.0) |
+| M6 | Feinschliff: Höchst/Tiefst in Farbe, Sonne in der Header-Mitte, größere Icons | erledigt (1.2.0) |
 
 ## Was das Widget zeigt
 
-- **Header:** links die erkannte Stadt mit Pfeil, rechts ein Farbpunkt mit dem Datenstand.
+- **Header:** links die erkannte Stadt mit Pfeil, in der Mitte das nächste Sonnenereignis, rechts ein Farbpunkt mit dem Datenstand.
+  - Mitte: nachts der Sonnenaufgang, vormittags der Sonnenuntergang, z. B. „07:52 · 64%“ mit Symbol und Prozent in der Qualitätsfarbe. Steht das Ereignis schon als Sonnen-Slot in der Zeitleiste, bleibt die Mitte frei.
   - Pfeil gefüllt: iOS hat gerade einen Ort geliefert. Pfeil leer: Das Widget nimmt den letzten bekannten Ort (Ortung gescheitert oder für Widgets nicht erlaubt).
   - Grün „Stand 12:01“: alles nach Plan.
   - Gelb „Stand 12:01“: Ein Abruf (meteoblue, Sunsethue oder DWD) ist zuletzt gescheitert, die Wetterdaten sind aber noch frisch. Bei DWD könnte dann eine neue Warnung fehlen.
@@ -22,9 +24,9 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
   - Rot „meteoblue-Key prüfen · Stand …“: meteoblue lehnt den Key ab.
 - **Stundenreihe:** JETZT plus die nächsten Stunden mit meteoblue-Icon (Tag/Nacht), Temperatur, gefühlter Temperatur und Regen.
 - **Sonnen-Slot:** Sonnenauf- oder -untergang als eigene Spalte in der Zeitleiste. Er zeigt das Wetter-Icon dieser Stunde als Tag-Variante, die Qualität von Sunsethue in % und eine deutsche Bewertung. Ohne Sunsethue berechnet das Widget die Uhrzeit selbst.
-- **Tagesreihe:** HEUTE plus 4 Tage mit Icon, Max/Min und Regen. Für heute bis übermorgen gibt es einen Punkt in der Farbe der Sonnenuntergangs-Qualität.
+- **Tagesreihe:** HEUTE plus 4 Tage mit Icon, Höchstwert in Amber, Tiefstwert in Periwinkle und Regen. So unterscheidet sich der Tiefstwert klar von der gedimmten gefühlten Temperatur in der Stundenreihe. Für heute bis übermorgen gibt es einen Punkt in der Farbe der Sonnenuntergangs-Qualität.
 - **Trenner:** feiner Strich zwischen Stunden und Tagen. Bei amtlichen DWD-Unwettern ab Stufe 3 wird er zur farbigen Warnzeile mit Text.
-- **Größen:** Die Icons sind so groß wie im bisherigen Script. Nur wenn beide Reihen eine Regenzeile brauchen, werden sie etwas kleiner, damit alles in das Widget passt. Freier Platz verteilt sich gleichmäßig zwischen Header, Stunden, Strich und Tagen.
+- **Größen:** Die Icons bekommen den Platz, der nach Text, Strich und Abständen bleibt, höchstens das 1,2-Fache der bisherigen Größe. Ohne Regenzeilen sind das 45/37 pt, mit einer Regenzeile 40/34 pt, wenn beide Reihen eine brauchen 34/29 pt. Die Lücken bleiben klein und gleich, der Strich liegt in der Mitte.
 - **Antippen** prüft im Hintergrund Ort und Datenstand: Ortswechsel über 5 km oder meteoblue-Daten älter als 3 Stunden werden neu geholt (im Rahmen des Budgets), DWD-Warnungen immer; danach zeichnet sich das Widget neu.
 
 ## Wie es aktuell bleibt
