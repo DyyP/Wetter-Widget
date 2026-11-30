@@ -25,9 +25,12 @@ const warning: Record<WarningLevel, string> = {
   4: "#bf5af2",
 }
 
-/** Farbpunkt im Header, iOS-Systemfarben im dunklen Modus */
+/**
+ * Farbpunkt im Header, iOS-Systemfarben im dunklen Modus. Der Normalzustand
+ * ist bewusst gedämpft, nur Abweichungen (gelb, rot) fallen auf.
+ */
 const status: Record<DataStatus, string> = {
-  ok: "#30d158",
+  ok: "rgba(48,209,88,0.55)",
   warn: "#ffd60a",
   bad: "#ff453a",
 }
@@ -54,8 +57,8 @@ export const theme = {
   layout: {
     /** Abstand der Reihen zum linken und rechten Widget-Rand */
     sideMargin: 6,
-    /** Abstand des Headers zum linken und rechten Rand: Apples Standardrand, frei von den runden Ecken */
-    headerInset: 16,
+    /** Abstand des Headers zum linken und rechten Rand: deutlich innerhalb der runden Ecken */
+    headerInset: 22,
     /** Innenabstand oben (Header) und unten */
     widgetPaddingTop: 5,
     widgetPaddingBottom: 3,
@@ -65,7 +68,7 @@ export const theme = {
     slotPaddingVertical: 1,
     dividerHeight: 10,
     sunsetDotSize: 4,
-    statusDotSize: 6,
+    statusDotSize: 5,
   },
 
   fonts: {
