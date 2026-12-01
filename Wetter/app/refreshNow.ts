@@ -47,9 +47,7 @@ function outcome(value: Outcome, error: string | null): string {
   }
 }
 
+/** Handabrufe dürfen über das Budget, nur das Tageslimit hält sie auf. */
 function skipReason(decision: MeteoblueDecision | null): string {
-  if (decision === null || decision.fetch) return ""
-  if (decision.reason === "daily-max") return " (Tageslimit erreicht)"
-  if (decision.reason === "budget") return " (7-Tage-Budget erreicht)"
-  return ""
+  return decision !== null && !decision.fetch && decision.reason === "daily-max" ? " (Tageslimit erreicht)" : ""
 }

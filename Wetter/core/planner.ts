@@ -22,9 +22,20 @@ export interface SourceState {
   location: Coordinates | null
 }
 
+/** Anlass eines meteoblue-Abrufs */
+export type CallReason = "no-data" | "moved" | "slot" | "tap" | "manual"
+const CALL_REASONS: readonly CallReason[] = ["no-data", "moved", "slot", "tap", "manual"]
+
+export interface BilledCall {
+  /** UTC in ms */
+  at: number
+  /** null bei Abrufen aus Versionen vor 1.3, die den Anlass noch nicht speicherten */
+  reason: CallReason | null
+}
+
 export interface MeteoblueState extends SourceState {
-  /** Zeitpunkte abgerechneter Abrufe, für das Budget */
-  billedCalls: number[]
+  /** Abgerechnete Abrufe der letzten Wochen, für das Budget */
+  billedCalls: BilledCall[]
   /** Art des letzten Fehlers, null wenn der letzte Versuch geklappt hat */
   lastFailure: MeteoblueFailure | null
 }
@@ -59,8 +70,13 @@ export interface Context {
 export const METEOBLUE_PLAN = {
   /** Abrufzeiten in Ortszeit (volle Stunden) */
   slotHours: [6, 12, 17],
-  /** Höchstens 23 Abrufe in 7 Tagen ≈ 9,6 Mio. Credits pro Jahr (Free: 10 Mio.) */
-  weeklyBudget: 23,
+  /**
+   * Budget-Zeitraum in Tagen. Lang genug, dass sich einzelne Handabrufe über
+   * den Monat verteilen, statt das Widget einen Tag lang anzuhalten.
+   */
+  budgetDays: 30,
+  /** Höchstens 98 Abrufe in 30 Tagen ≈ 9,5 Mio. Credits pro Jahr (Free: 10 Mio.) */
+  budgetCalls: 98,
   /** Harte Obergrenze pro Kalendertag, auch für Handabrufe */
   dailyMax: 6,
   /** Ab dieser Entfernung zum Ort der Daten wird neu abgerufen */
@@ -80,20 +96,20 @@ export const METEOBLUE_PLAN = {
 const PERSISTENT_FAILURES: ReadonlySet<MeteoblueFailure> = new Set(["access", "request", "format"])
 
 export type MeteoblueDecision =
-  | { fetch: true; reason: "no-data" | "moved" | "slot" | "tap" | "manual" }
+  | { fetch: true; reason: CallReason }
   | { fetch: false; reason: "up-to-date" | "budget" | "retry-wait" | "daily-max" }
 
 export function decideMeteoblue(state: MeteoblueState, ctx: Context): MeteoblueDecision {
   const plan = METEOBLUE_PLAN
   const today = localDateString(ctx.now)
-  if (state.billedCalls.filter((t) => localDateString(t) === today).length >= plan.dailyMax) {
+  if (state.billedCalls.filter((call) => localDateString(call.at) === today).length >= plan.dailyMax) {
     return { fetch: false, reason: "daily-max" }
   }
   if (ctx.trigger === "manual") return { fetch: true, reason: "manual" }
   if (meteoblueRetryWait(state, ctx.now)) return { fetch: false, reason: "retry-wait" }
 
-  const budgetLeft = state.billedCalls.filter((t) => t > ctx.now - 7 * DAY && t <= ctx.now).length < plan.weeklyBudget
-  const within = (reason: "no-data" | "moved" | "slot" | "tap"): MeteoblueDecision =>
+  const budgetLeft = budgetFreeAt(state, ctx.now) === null
+  const within = (reason: Exclude<CallReason, "manual">): MeteoblueDecision =>
     budgetLeft ? { fetch: true, reason } : { fetch: false, reason: "budget" }
 
   // Ohne Daten bliebe das Widget leer: sofort abrufen, solange Budget da ist.
@@ -106,17 +122,60 @@ export function decideMeteoblue(state: MeteoblueState, ctx: Context): MeteoblueD
   return { fetch: false, reason: "up-to-date" }
 }
 
-/** Neuer Zustand nach einem erfolgreichen meteoblue-Abruf (Abrufe älter als 8 Tage fallen weg). */
-export function meteoblueSuccess(state: MeteoblueState, here: Coordinates, now: number): MeteoblueState {
-  return { ...sourceSuccess(here, now), billedCalls: [...recentCalls(state, now), now], lastFailure: null }
+/** Abrufe im Budget-Zeitraum bis `now` */
+export function callsInBudget(state: MeteoblueState, now: number): BilledCall[] {
+  return state.billedCalls.filter((call) => call.at > now - METEOBLUE_PLAN.budgetDays * DAY && call.at <= now)
+}
+
+/**
+ * Ab wann das Budget wieder einen Abruf erlaubt; null, wenn es jetzt frei ist.
+ * Frei wird es, sobald so viele der ältesten Abrufe aus dem Zeitraum gefallen
+ * sind, dass einer unter der Grenze bleibt.
+ */
+export function budgetFreeAt(state: MeteoblueState, now: number): number | null {
+  const times = callsInBudget(state, now)
+    .map((call) => call.at)
+    .sort((a, b) => a - b)
+  const excess = times.length - METEOBLUE_PLAN.budgetCalls
+  if (excess < 0) return null
+  const blocking = times[excess]
+  return blocking === undefined ? null : blocking + METEOBLUE_PLAN.budgetDays * DAY
+}
+
+/** Vergisst alle gezählten Abrufe. Nur von Hand: Das Budget schützt das Jahreskontingent. */
+export function resetBudget(state: MeteoblueState): MeteoblueState {
+  return { ...state, billedCalls: [] }
+}
+
+/** Liest gespeicherte Abrufe. Versionen vor 1.3 speicherten nur Zeitpunkte; Unlesbares fällt weg. */
+export function billedCallsFrom(stored: unknown): BilledCall[] {
+  if (!Array.isArray(stored)) return []
+  return stored.flatMap((entry: unknown): BilledCall[] => {
+    if (typeof entry === "number" && Number.isFinite(entry)) return [{ at: entry, reason: null }]
+    if (typeof entry !== "object" || entry === null) return []
+    const { at, reason } = entry as { at?: unknown; reason?: unknown }
+    if (typeof at !== "number" || !Number.isFinite(at)) return []
+    return [{ at, reason: CALL_REASONS.find((known) => known === reason) ?? null }]
+  })
+}
+
+/** Neuer Zustand nach einem erfolgreichen meteoblue-Abruf; Abrufe vor dem Budget-Zeitraum fallen weg. */
+export function meteoblueSuccess(state: MeteoblueState, here: Coordinates, now: number, reason: CallReason): MeteoblueState {
+  return { ...sourceSuccess(here, now), billedCalls: [...recentCalls(state, now), { at: now, reason }], lastFailure: null }
 }
 
 /**
  * Neuer Zustand nach einem gescheiterten meteoblue-Abruf. Eine unbrauchbare
  * Antwort mit HTTP 200 („format“) hat meteoblue abgerechnet, sie zählt ins Budget.
  */
-export function meteoblueFailure(state: MeteoblueState, now: number, failure: MeteoblueFailure, message: string): MeteoblueState {
-  const billedCalls = failure === "format" ? [...recentCalls(state, now), now] : state.billedCalls
+export function meteoblueFailure(
+  state: MeteoblueState,
+  now: number,
+  reason: CallReason,
+  failure: MeteoblueFailure,
+  message: string,
+): MeteoblueState {
+  const billedCalls = failure === "format" ? [...recentCalls(state, now), { at: now, reason }] : state.billedCalls
   return { ...sourceFailure(state, now, message), billedCalls, lastFailure: failure }
 }
 
@@ -217,8 +276,8 @@ function meteoblueRetryWait(state: MeteoblueState, now: number): boolean {
   return now - state.lastAttempt < METEOBLUE_PLAN.retryMinutes * MINUTE
 }
 
-function recentCalls(state: MeteoblueState, now: number): number[] {
-  return state.billedCalls.filter((t) => t > now - 8 * DAY)
+function recentCalls(state: MeteoblueState, now: number): BilledCall[] {
+  return state.billedCalls.filter((call) => call.at > now - (METEOBLUE_PLAN.budgetDays + 1) * DAY)
 }
 
 function lastUtcUpdate(time: number): number {

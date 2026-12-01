@@ -101,19 +101,20 @@ export async function refresh(now: number, trigger: Trigger, environment: Enviro
     const decision = decideMeteoblue(store.meteoblue, context(data.forecast !== null))
     report.meteoblue.decision = decision
     if (decision.fetch) {
+      const reason = decision.reason
       tasks.push(
         attempt(
           report.meteoblue,
           async () => {
             const { forecast, credits } = await fetchForecast(meteoblueKey, here, limits.fetchSeconds)
             // Erst den abgerechneten Abruf verbuchen, dann speichern
-            store.meteoblue = meteoblueSuccess(store.meteoblue, here, now)
+            store.meteoblue = meteoblueSuccess(store.meteoblue, here, now, reason)
             report.meteoblue.credits = credits
             data.forecast = { fetchedAt: now, value: forecast }
             await saveForecast(data.forecast)
           },
           (error, message) => {
-            store.meteoblue = meteoblueFailure(store.meteoblue, now, failureKind(error), message)
+            store.meteoblue = meteoblueFailure(store.meteoblue, now, reason, failureKind(error), message)
           },
         ),
       )

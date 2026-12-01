@@ -167,7 +167,7 @@ describe("Header", () => {
     })
     expect(model({ now: local(26, 9, 30), forecast: fetched(local(25, 17, 2)), fetchFailed: true }).header).toMatchObject({
       status: "bad",
-      text: "veraltet · Stand gestern 17:02",
+      text: "Stand gestern 17:02",
     })
   })
 

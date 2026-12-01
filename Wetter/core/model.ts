@@ -91,7 +91,7 @@ export interface Header {
   /** Nächstes Sonnenereignis, wenn es nicht schon als Slot in der Zeitleiste steht */
   sun: SunInfo | null
   status: DataStatus
-  /** "Stand 12:01", "veraltet · Stand gestern 17:02", "meteoblue-Key prüfen · Stand 24.11. 17:02" */
+  /** "Stand 12:01", "meteoblue-Key prüfen · Stand 24.11. 17:02"; ob veraltet, zeigt der rote Punkt */
   text: string
 }
 
@@ -175,7 +175,7 @@ function headerFor(input: ModelInput, fetchedAt: number, sun: SunInfo | null): H
   const [status, text]: [DataStatus, string] = input.keyRejected
     ? ["bad", `meteoblue-Key prüfen · ${stand}`]
     : input.now - fetchedAt > STALE_AFTER_MS
-      ? ["bad", `veraltet · ${stand}`]
+      ? ["bad", stand]
       : [input.fetchFailed ? "warn" : "ok", stand]
   return { place: input.place, locationFresh: input.locationFresh, sun, status, text }
 }

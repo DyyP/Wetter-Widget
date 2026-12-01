@@ -12,6 +12,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 | M4 | Langzeitbetrieb: Code-Review, Budget auch bei Fehlern sicher, Hinweis bei abgelaufenem Key, Reisen ins Ausland | erledigt (1.0.0) |
 | M5 | Header mit Ort und Datenstand, Icons passen sich der Höhe an | erledigt (1.1.0) |
 | M6 | Feinschliff: Höchst/Tiefst in Farbe, Sonne in der Header-Mitte, größere Icons | erledigt (1.2.0) |
+| M7 | Budget über 30 Tage mit Anlass je Abruf, Budget zurücksetzen im Menü | erledigt (1.3.0) |
 
 ## Was das Widget zeigt
 
@@ -20,7 +21,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
   - Pfeil gefüllt: iOS hat gerade einen Ort geliefert. Pfeil leer: Das Widget nimmt den letzten bekannten Ort (Ortung gescheitert oder für Widgets nicht erlaubt).
   - Grün „Stand 12:01“: alles nach Plan.
   - Gelb „Stand 12:01“: Ein Abruf (meteoblue, Sunsethue oder DWD) ist zuletzt gescheitert, die Wetterdaten sind aber noch frisch. Bei DWD könnte dann eine neue Warnung fehlen.
-  - Rot „veraltet · Stand …“: Ein Abruf-Zeitfenster wurde verpasst (Daten älter als 16 Stunden).
+  - Rot „Stand gestern 12:02“: Ein Abruf-Zeitfenster wurde verpasst (Daten älter als 16 Stunden).
   - Rot „meteoblue-Key prüfen · Stand …“: meteoblue lehnt den Key ab.
 - **Stundenreihe:** JETZT plus die nächsten Stunden mit meteoblue-Icon (Tag/Nacht), Temperatur, gefühlter Temperatur und Regen.
 - **Sonnen-Slot:** Sonnenauf- oder -untergang als eigene Spalte in der Zeitleiste. Er zeigt das Wetter-Icon dieser Stunde als Tag-Variante, die Qualität von Sunsethue in % und eine deutsche Bewertung. Ohne Sunsethue berechnet das Widget die Uhrzeit selbst.
@@ -31,7 +32,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 
 ## Wie es aktuell bleibt
 
-- **meteoblue:** um 06, 12 und 17 Uhr (beim ersten Widget-Durchlauf danach) und bei Ortswechsel über 5 km. Höchstens 23 Abrufe in 7 Tagen, das sind hochgerechnet 9,6 Mio. der 10 Mio. Credits pro Jahr. Ein Abruf kostet laut Header `MB-Credits-Accounted` 8.000 Credits.
+- **meteoblue:** um 06, 12 und 17 Uhr (beim ersten Widget-Durchlauf danach) und bei Ortswechsel über 5 km. Höchstens 98 Abrufe in 30 Tagen, das sind hochgerechnet 9,5 Mio. der 10 Mio. Credits pro Jahr. Ein Abruf kostet laut Header `MB-Credits-Accounted` 8.000 Credits. „Jetzt aktualisieren“ in der App darf über das Budget (höchstens 6 Abrufe pro Tag), zählt aber mit. Der lange Zeitraum verteilt solche Handabrufe über den Monat, statt das Widget anzuhalten.
 - **Dazwischen:** Das Widget berechnet zu jeder vollen Stunde aus den gespeicherten Stundenwerten neu, „JETZT“ stimmt also immer.
 - **Sunsethue:** nach jedem seiner 6-Stunden-Updates.
 - **Ortsname:** von iOS, nur ohne Namen oder nach einem Ortswechsel über 1 km. Apple begrenzt diese Abfragen, nach einem Fehler wartet das Widget 30 Minuten und zeigt so lange den alten Namen.
@@ -43,7 +44,8 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 - **meteoblue-Key:** Der kostenlose Zugang gilt ein Jahr ab Aktivierung, mit 10 Mio. Credits. Danach lehnt meteoblue den Key ab. Das Widget zeigt dann „meteoblue-Key prüfen“ in Rot im Header und die letzten Daten weiter, bis sie nach 7 Tagen auslaufen. Abhilfe: auf [my.meteoblue.com](https://my.meteoblue.com) den Zugang verlängern oder Credits kaufen, den Key im Script unter **API-Keys einrichten** eintragen. Direkt danach bietet das Script an, zu aktualisieren.
 - **Sunsethue:** kostenlos 1.000 Credits pro Tag, das Widget braucht etwa 150.
 - **DWD über Bright Sky:** kostenlos, ohne Key.
-- **Wenn etwas nicht stimmt:** **Status anzeigen** im Script nennt pro Quelle den letzten Abruf und den letzten Fehler, das Budget der letzten 7 Tage und den letzten Widget-Durchlauf.
+- **Wenn etwas nicht stimmt:** **Status anzeigen** im Script nennt pro Quelle den letzten Abruf und den letzten Fehler, das Budget der letzten 30 Tage nach Anlass (z. B. „27 von 98 (21 geplant, 6 von Hand)“), bei erschöpftem Budget ab wann wieder abgerufen wird, und den letzten Widget-Durchlauf.
+- **Budget zurücksetzen:** Menüpunkt **meteoblue-Budget zurücksetzen**, etwa nach vielen Handabrufen beim Entwickeln. Das Widget vergisst dann die gezählten Abrufe. Das Budget schützt das Jahreskontingent: Wer oft zurücksetzt, braucht früher einen neuen Key.
 
 ## Einrichtung auf dem iPhone
 
@@ -54,10 +56,10 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 3. Script `Wetter` starten:
    - **API-Keys einrichten:** meteoblue- und Sunsethue-Key. Sie liegen nur im Schlüsselbund dieses iPhones.
    - **Jetzt aktualisieren:** holt einmal alle Daten, merkt sich den Standort und rendert die 87 meteoblue-Icons als scharfe Bilder. Danach arbeitet das Widget selbstständig.
-4. **Widget hinzufügen:** Home-Bildschirm lange drücken → `+` → Scripting → mittleres Widget → *Widget bearbeiten* → Script `Wetter`. Parameter leer lassen, „Remote Updates“ aus.
+4. **Widget hinzufügen:** Home-Bildschirm lange drücken → `+` → Scripting → mittleres Widget → *Widget bearbeiten* → Script `Wetter`. Parameter leer lassen, „Remote Updates“ aus, „When Interacting“ auf „Nichts tun“ (dann aktualisiert Antippen das Widget).
 5. **Standort für Widgets erlauben:** iOS-Einstellungen → Datenschutz & Sicherheit → Ortungsdienste → Scripting → *Beim Verwenden der App oder Widgets*.
 
-**Status anzeigen** im Script zeigt Keys, letzte Abrufe mit Fehlern, Budget und das Ergebnis des letzten Widget-Durchlaufs.
+**Status anzeigen** im Script zeigt Keys, letzte Abrufe mit Fehlern, Budget mit Anlässen und das Ergebnis des letzten Widget-Durchlaufs.
 
 ## Entwicklung
 

@@ -3,7 +3,15 @@
 import type { Alert } from "../core/dwd"
 import type { Coordinates } from "../core/geo"
 import type { Forecast } from "../core/meteoblue"
-import { EMPTY_METEOBLUE, EMPTY_PLACE, EMPTY_SOURCE, type MeteoblueState, type PlaceState, type SourceState } from "../core/planner"
+import {
+  EMPTY_METEOBLUE,
+  EMPTY_PLACE,
+  EMPTY_SOURCE,
+  billedCallsFrom,
+  type MeteoblueState,
+  type PlaceState,
+  type SourceState,
+} from "../core/planner"
 import type { SunEvent } from "../core/sunsethue"
 import { readJson, sharedDirectory, writeJson } from "./storage"
 
@@ -43,8 +51,10 @@ const file = (name: string) => `${sharedDirectory}/${name}.json`
 
 export async function loadPlanner(): Promise<PlannerStore> {
   const stored = await readJson<Partial<PlannerStore>>(file("planner"))
+  const meteoblue = known(EMPTY_METEOBLUE, stored?.meteoblue)
   return {
-    meteoblue: known(EMPTY_METEOBLUE, stored?.meteoblue),
+    // Abrufe einzeln prüfen: Bis 1.2 waren es nur Zeitpunkte ohne Anlass
+    meteoblue: { ...meteoblue, billedCalls: billedCallsFrom(meteoblue.billedCalls as unknown) },
     sunsethue: known(EMPTY_SOURCE, stored?.sunsethue),
     warnings: known(EMPTY_SOURCE, stored?.warnings),
     place: known(EMPTY_PLACE, stored?.place),

@@ -4,6 +4,8 @@ import {
   EMPTY_PLACE,
   EMPTY_SOURCE,
   METEOBLUE_PLAN,
+  billedCallsFrom,
+  budgetFreeAt,
   decideMeteoblue,
   decidePlaceLookup,
   decideSunsethue,
@@ -14,7 +16,9 @@ import {
   meteoblueKeyRejected,
   meteoblueSuccess,
   placeSuccess,
+  resetBudget,
   sourceFailure,
+  type BilledCall,
   type Context,
   type MeteoblueState,
 } from "../Wetter/core/planner"
@@ -23,11 +27,17 @@ import {
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute).getTime()
 const HOME = { lat: 49.0, lon: 8.4 }
 const HOUR = 3_600_000
+const DAY = 24 * HOUR
 
 const ctx = (now: number, extra: Partial<Context> = {}): Context => ({ now, here: HOME, hasData: true, trigger: "schedule", ...extra })
 const state = (partial: Partial<MeteoblueState>): MeteoblueState => ({ ...EMPTY_METEOBLUE, location: HOME, ...partial })
+/** Planmäßige Abrufe zu den angegebenen Zeiten */
+const slots = (times: number[]): BilledCall[] => times.map((time) => ({ at: time, reason: "slot" }))
 /** Zustand nach einem erfolgreichen Abruf zu `time` */
-const fetchedAt = (time: number, calls: number[] = [time]) => state({ lastSuccess: time, billedCalls: calls })
+const fetchedAt = (time: number, times: number[] = [time]) => state({ lastSuccess: time, billedCalls: slots(times) })
+/** `count` Abrufe im Abstand von 7 Stunden vor `before`, alle im 30-Tage-Zeitraum */
+const fullBudget = (before: number, count: number = METEOBLUE_PLAN.budgetCalls) =>
+  slots(Array.from({ length: count }, (_, i) => before - (i + 1) * 7 * HOUR))
 
 describe("lastSlotStart", () => {
   it("findet das letzte Zeitfenster 06/12/17 Uhr", () => {
@@ -73,21 +83,20 @@ describe("decideMeteoblue", () => {
     expect(decideMeteoblue(fresh, ctx(at(25, 13), { here: { lat: 49.1, lon: 8.4 } }))).toEqual({ fetch: true, reason: "moved" })
   })
 
-  it("hält das 7-Tage-Budget ein", () => {
-    const calls = Array.from({ length: METEOBLUE_PLAN.weeklyBudget }, (_, i) => at(25, 6) - (i + 1) * 6 * HOUR)
-    const exhausted = state({ lastSuccess: at(24, 17), billedCalls: calls })
+  it("hält das 30-Tage-Budget ein", () => {
+    const exhausted = state({ lastSuccess: at(24, 17), billedCalls: fullBudget(at(25, 6)) })
     expect(decideMeteoblue(exhausted, ctx(at(25, 7)))).toEqual({ fetch: false, reason: "budget" })
     expect(decideMeteoblue(exhausted, ctx(at(25, 7), { here: { lat: 50, lon: 8.4 } }))).toEqual({ fetch: false, reason: "budget" })
   })
 
   it("wartet nach einem vorübergehenden Fehler 20 Minuten", () => {
-    const failed = meteoblueFailure(fetchedAt(at(25, 6)), at(25, 12, 1), "network", "Zeitüberschreitung")
+    const failed = meteoblueFailure(fetchedAt(at(25, 6)), at(25, 12, 1), "slot", "network", "Zeitüberschreitung")
     expect(decideMeteoblue(failed, ctx(at(25, 12, 10)))).toEqual({ fetch: false, reason: "retry-wait" })
     expect(decideMeteoblue(failed, ctx(at(25, 12, 30)))).toEqual({ fetch: true, reason: "slot" })
   })
 
   it("versucht es nach abgelehntem Key erst im nächsten Zeitfenster wieder", () => {
-    const rejected = meteoblueFailure(fetchedAt(at(25, 6)), at(25, 12, 1), "access", "API key expired")
+    const rejected = meteoblueFailure(fetchedAt(at(25, 6)), at(25, 12, 1), "slot", "access", "API key expired")
     expect(decideMeteoblue(rejected, ctx(at(25, 16, 59)))).toEqual({ fetch: false, reason: "retry-wait" })
     expect(decideMeteoblue(rejected, ctx(at(25, 16, 59), { trigger: "tap" }))).toEqual({ fetch: false, reason: "retry-wait" })
     expect(decideMeteoblue(rejected, ctx(at(25, 17, 1)))).toEqual({ fetch: true, reason: "slot" })
@@ -96,8 +105,7 @@ describe("decideMeteoblue", () => {
   })
 
   it("ruft auch ohne Daten nur im Rahmen des Budgets ab", () => {
-    const calls = Array.from({ length: METEOBLUE_PLAN.weeklyBudget }, (_, i) => at(25, 6) - (i + 1) * 6 * HOUR)
-    const exhausted = state({ lastSuccess: at(24, 17), billedCalls: calls })
+    const exhausted = state({ lastSuccess: at(24, 17), billedCalls: fullBudget(at(25, 6)) })
     expect(decideMeteoblue(exhausted, ctx(at(25, 7), { hasData: false }))).toEqual({ fetch: false, reason: "budget" })
   })
 
@@ -110,8 +118,7 @@ describe("decideMeteoblue", () => {
   })
 
   it("verbraucht beim Antippen kein Budget über die Grenze hinaus", () => {
-    const calls = Array.from({ length: METEOBLUE_PLAN.weeklyBudget }, (_, i) => at(25, 6) - (i + 1) * 6 * HOUR)
-    const exhausted = state({ lastSuccess: at(25, 6), billedCalls: calls })
+    const exhausted = state({ lastSuccess: at(25, 6), billedCalls: fullBudget(at(25, 6)) })
     expect(decideMeteoblue(exhausted, ctx(at(25, 10), { trigger: "tap" }))).toEqual({ fetch: false, reason: "budget" })
   })
 
@@ -130,19 +137,76 @@ describe("decideMeteoblue", () => {
   })
 
   it("passt ins Free-Kontingent von 10 Mio. Credits pro Jahr", () => {
-    expect((METEOBLUE_PLAN.weeklyBudget / 7) * 365 * 8000).toBeLessThan(10_000_000)
+    expect((METEOBLUE_PLAN.budgetCalls / METEOBLUE_PLAN.budgetDays) * 365 * 8000).toBeLessThan(10_000_000)
+  })
+
+  it("zählt nur Abrufe der letzten 30 Tage", () => {
+    const old = slots(Array.from({ length: METEOBLUE_PLAN.budgetCalls }, (_, i) => at(25, 6) - 31 * DAY - i * HOUR))
+    expect(decideMeteoblue(state({ lastSuccess: at(24, 17), billedCalls: old }), ctx(at(25, 7)))).toEqual({ fetch: true, reason: "slot" })
+  })
+
+  it("lässt ein paar Handabrufe zu, ohne das Widget anzuhalten", () => {
+    // Deine Entwicklungswoche: 3 geplante Abrufe pro Tag plus 6 Handabrufe an einem Tag
+    const week = [...Array.from({ length: 21 }, (_, i) => at(24, 17) - i * 8 * HOUR), ...Array.from({ length: 6 }, (_, i) => at(20, 9 + i))]
+    expect(decideMeteoblue(fetchedAt(at(24, 17), week), ctx(at(25, 6, 5)))).toEqual({ fetch: true, reason: "slot" })
+  })
+})
+
+describe("budgetFreeAt", () => {
+  it("ist frei unter der Grenze", () => {
+    expect(budgetFreeAt(state({ billedCalls: fullBudget(at(25, 6), METEOBLUE_PLAN.budgetCalls - 1) }), at(25, 7))).toBeNull()
+  })
+
+  it("nennt den Zeitpunkt, an dem genug alte Abrufe aus dem Zeitraum fallen", () => {
+    // 2 über der Grenze: frei, sobald der drittälteste Abruf 30 Tage alt ist
+    const calls = fullBudget(at(25, 6), METEOBLUE_PLAN.budgetCalls + 2)
+    const s = state({ lastSuccess: at(24, 17), billedCalls: calls })
+    const thirdOldest = [...calls].sort((a, b) => a.at - b.at)[2]!.at
+    const freeAt = budgetFreeAt(s, at(25, 7))
+    expect(freeAt).toBe(thirdOldest + 30 * DAY)
+    expect(decideMeteoblue(s, ctx(freeAt! - 60_000)).fetch).toBe(false)
+    expect(decideMeteoblue(s, ctx(freeAt!)).fetch).toBe(true)
+  })
+})
+
+describe("resetBudget", () => {
+  it("vergisst die gezählten Abrufe und behält den Rest", () => {
+    const exhausted = state({ lastSuccess: at(24, 17), billedCalls: fullBudget(at(25, 6)) })
+    const reset = resetBudget(exhausted)
+    expect(reset).toEqual({ ...exhausted, billedCalls: [] })
+    expect(decideMeteoblue(reset, ctx(at(25, 7)))).toEqual({ fetch: true, reason: "slot" })
+  })
+})
+
+describe("billedCallsFrom", () => {
+  it("übernimmt Zeitpunkte aus Versionen vor 1.3 ohne Anlass", () => {
+    expect(billedCallsFrom([at(24, 6), at(24, 12)])).toEqual([
+      { at: at(24, 6), reason: null },
+      { at: at(24, 12), reason: null },
+    ])
+  })
+
+  it("liest Abrufe mit Anlass und verwirft Unlesbares", () => {
+    expect(billedCallsFrom([{ at: at(24, 6), reason: "manual" }, { at: at(24, 7), reason: "unbekannt" }, { reason: "slot" }, "x", null])).toEqual([
+      { at: at(24, 6), reason: "manual" },
+      { at: at(24, 7), reason: null },
+    ])
+    expect(billedCallsFrom(undefined)).toEqual([])
   })
 })
 
 describe("meteoblueSuccess", () => {
-  it("merkt sich Ort und Abruf und vergisst Abrufe älter als 8 Tage", () => {
-    const failed = meteoblueFailure(state({ billedCalls: [at(10, 12), at(20, 12)] }), at(25, 12), "access", "abgelehnt")
-    expect(meteoblueSuccess(failed, HOME, at(25, 13))).toEqual({
+  it("merkt sich Ort, Abruf und Anlass und vergisst Abrufe vor dem Budget-Zeitraum", () => {
+    const failed = meteoblueFailure(state({ billedCalls: slots([at(25, 12) - 32 * DAY, at(20, 12)]) }), at(25, 12), "slot", "access", "abgelehnt")
+    expect(meteoblueSuccess(failed, HOME, at(25, 13), "manual")).toEqual({
       lastSuccess: at(25, 13),
       lastAttempt: at(25, 13),
       lastError: null,
       location: HOME,
-      billedCalls: [at(20, 12), at(25, 13)],
+      billedCalls: [
+        { at: at(20, 12), reason: "slot" },
+        { at: at(25, 13), reason: "manual" },
+      ],
       lastFailure: null,
     })
   })
@@ -151,28 +215,28 @@ describe("meteoblueSuccess", () => {
 describe("meteoblueFailure", () => {
   it("verbucht eine unbrauchbare, aber abgerechnete Antwort im Budget", () => {
     const before = fetchedAt(at(25, 6))
-    expect(meteoblueFailure(before, at(25, 12, 1), "format", "Feld fehlt").billedCalls).toEqual([at(25, 6), at(25, 12, 1)])
-    expect(meteoblueFailure(before, at(25, 12, 1), "server", "HTTP 503").billedCalls).toEqual([at(25, 6)])
+    expect(meteoblueFailure(before, at(25, 12, 1), "slot", "format", "Feld fehlt").billedCalls).toEqual(slots([at(25, 6), at(25, 12, 1)]))
+    expect(meteoblueFailure(before, at(25, 12, 1), "slot", "server", "HTTP 503").billedCalls).toEqual(slots([at(25, 6)]))
   })
 
   it("merkt sich Meldung und Art, ein abgelehnter Key ist erkennbar", () => {
-    const rejected = meteoblueFailure(fetchedAt(at(25, 6)), at(25, 12), "access", "API key expired")
+    const rejected = meteoblueFailure(fetchedAt(at(25, 6)), at(25, 12), "slot", "access", "API key expired")
     expect(rejected).toMatchObject({ lastSuccess: at(25, 6), lastAttempt: at(25, 12), lastError: "API key expired", lastFailure: "access" })
     expect(meteoblueKeyRejected(rejected)).toBe(true)
-    expect(meteoblueKeyRejected(meteoblueFailure(rejected, at(25, 17), "network", "offline"))).toBe(false)
+    expect(meteoblueKeyRejected(meteoblueFailure(rejected, at(25, 17), "slot", "network", "offline"))).toBe(false)
   })
 
   it("hält das Budget auch bei dauerhaft unbrauchbaren Antworten ein", () => {
     // Schlimmster Fall: meteoblue ändert das Format, jeder Abruf scheitert, kostet aber
-    let s = fetchedAt(at(18, 6))
+    let s = fetchedAt(at(1, 6))
     let calls = 0
-    for (let minute = 0; minute < 7 * 24 * 60; minute += 10) {
-      const now = at(18, 6) + minute * 60_000 + 60_000
+    for (let minute = 0; minute < METEOBLUE_PLAN.budgetDays * 24 * 60; minute += 10) {
+      const now = at(1, 6) + minute * 60_000 + 60_000
       if (!decideMeteoblue(s, ctx(now)).fetch) continue
       calls++
-      s = meteoblueFailure(s, now, "format", "Feld fehlt")
+      s = meteoblueFailure(s, now, "slot", "format", "Feld fehlt")
     }
-    expect(calls).toBeLessThanOrEqual(METEOBLUE_PLAN.weeklyBudget)
+    expect(calls).toBeLessThanOrEqual(METEOBLUE_PLAN.budgetCalls)
   })
 })
 
