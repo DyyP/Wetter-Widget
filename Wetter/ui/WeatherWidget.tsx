@@ -1,7 +1,7 @@
 /** Das mittlere Wetter-Widget im Look deines bisherigen Scripts, mit Header für Ort und Datenstand. */
 
 import { Button, Circle, HStack, Image, Rectangle, Spacer, Text, VStack, type AppIntent } from "scripting"
-import type { DayColumn, Header, HourSlot, SunSlot, WarningRow, WidgetModel } from "../core/model"
+import type { DayColumn, Header, HourSlot, SunInfo, SunSlot, WarningRow, WidgetModel } from "../core/model"
 import { PICTO_ASPECT } from "../core/picto"
 import { theme, type Grid } from "./theme"
 
@@ -37,10 +37,39 @@ function RainText(props: { value: string | null }) {
   )
 }
 
+/** Symbol für Sonnenauf- oder -untergang in der Farbe der Qualität */
+function sunAccent(sun: SunInfo): string {
+  return sun.level === null ? colors.textDim : colors.quality[sun.level]
+}
+
+function sunSymbol(sun: SunInfo): string {
+  return sun.type === "sunset" ? "sunset.fill" : "sunrise.fill"
+}
+
+/** Nächstes Sonnenereignis in der Header-Mitte: "☀︎ 07:52 · 64%" */
+function HeaderSun(props: { sun: SunInfo }) {
+  const { sun } = props
+  const accent = sunAccent(sun)
+  return (
+    <HStack spacing={3} layoutPriority={1}>
+      <Image systemName={sunSymbol(sun)} font={fonts.headerGlyph} foregroundStyle={accent} />
+      <Text font={fonts.header} foregroundStyle={colors.textDim} lineLimit={1}>
+        {sun.label}
+      </Text>
+      {sun.quality === null ? null : (
+        <Text font={fonts.header} fontWeight="semibold" foregroundStyle={accent} lineLimit={1}>
+          {`· ${Math.round(sun.quality * 100)}%`}
+        </Text>
+      )}
+    </HStack>
+  )
+}
+
 /**
  * Header: links der Ort (gefüllter Pfeil, wenn iOS ihn gerade geliefert hat),
- * rechts Farbpunkt und Datenstand. Bei Platzmangel wird der Ort gekürzt,
- * nie der Datenstand.
+ * in der Mitte das nächste Sonnenereignis, falls es nicht in der Zeitleiste
+ * steht, rechts Farbpunkt und Datenstand. Bei Platzmangel wird zuerst der
+ * Ort gekürzt, dann die Sonne, nie der Datenstand.
  */
 function HeaderRow(props: { header: Header; width: number }) {
   const { header } = props
@@ -54,13 +83,15 @@ function HeaderRow(props: { header: Header; width: number }) {
         </Text>
       )}
       <Spacer minLength={6} />
+      {header.sun === null ? null : <HeaderSun sun={header.sun} />}
+      {header.sun === null ? null : <Spacer minLength={6} />}
       <Circle fill={statusColor} frame={{ width: layout.statusDotSize, height: layout.statusDotSize }} />
       <Text
         font={fonts.header}
         fontWeight={header.status === "bad" ? "semibold" : "regular"}
         foregroundStyle={header.status === "bad" ? statusColor : colors.textDim}
         lineLimit={1}
-        layoutPriority={1}
+        layoutPriority={2}
       >
         {header.text}
       </Text>
@@ -96,7 +127,7 @@ function HourColumn(props: ColumnProps & { slot: HourSlot }) {
 
 function SunColumn(props: ColumnProps & { slot: SunSlot }) {
   const { slot, grid } = props
-  const accent = slot.level === null ? colors.textDim : colors.quality[slot.level]
+  const accent = sunAccent(slot)
   return (
     <VStack
       spacing={0}
@@ -105,7 +136,7 @@ function SunColumn(props: ColumnProps & { slot: SunSlot }) {
       background={slotBackground(colors.sunBackground)}
     >
       <HStack spacing={2}>
-        <Image systemName={slot.type === "sunset" ? "sunset.fill" : "sunrise.fill"} font={fonts.sunGlyph} foregroundStyle={accent} />
+        <Image systemName={sunSymbol(slot)} font={fonts.sunGlyph} foregroundStyle={accent} />
         <Text font={fonts.label} fontWeight="bold" foregroundStyle={colors.textDim}>
           {slot.label}
         </Text>
@@ -135,10 +166,10 @@ function DayColumnView(props: ColumnProps & { day: DayColumn }) {
       </HStack>
       <PictoIcon name={day.icon} width={grid.dayIconWidth} icons={props.icons} />
       <HStack spacing={2}>
-        <Text font={fonts.temperature} fontWeight="bold" foregroundStyle={colors.text}>
+        <Text font={fonts.temperature} fontWeight="bold" foregroundStyle={colors.temperatureMax}>
           {`${day.max}${DEG}`}
         </Text>
-        <Text font={fonts.temperature} foregroundStyle={colors.textDim}>
+        <Text font={fonts.temperature} foregroundStyle={colors.temperatureMin}>
           {`${day.min}${DEG}`}
         </Text>
       </HStack>
@@ -183,7 +214,7 @@ export function WeatherWidget(props: { model: WidgetModel; icons: Icons; grid: G
   const { model, icons, grid } = props
   return (
     <VStack
-      padding={{ vertical: layout.widgetPaddingVertical }}
+      padding={{ top: layout.widgetPaddingTop, bottom: layout.widgetPaddingBottom }}
       frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
       widgetBackground={colors.background}
     >
