@@ -13,6 +13,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 | M5 | Header mit Ort und Datenstand, Icons passen sich der Höhe an | erledigt (1.1.0) |
 | M6 | Feinschliff: Höchst/Tiefst in Farbe, Sonne in der Header-Mitte, größere Icons | erledigt (1.2.0) |
 | M7 | Budget über 30 Tage mit Anlass je Abruf, Budget zurücksetzen im Menü | erledigt (1.3.0) |
+| M8 | Warnzeile: Text hat Vorrang vor dem Strich, lange Warnungen in passender Kurzfassung | erledigt (1.4.0) |
 
 ## Was das Widget zeigt
 
@@ -26,7 +27,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 - **Stundenreihe:** JETZT plus die nächsten Stunden mit meteoblue-Icon (Tag/Nacht), Temperatur, gefühlter Temperatur und Regen.
 - **Sonnen-Slot:** Sonnenauf- oder -untergang als eigene Spalte in der Zeitleiste. Er zeigt das Wetter-Icon dieser Stunde als Tag-Variante, die Qualität von Sunsethue in % und eine deutsche Bewertung. Ohne Sunsethue berechnet das Widget die Uhrzeit selbst.
 - **Tagesreihe:** HEUTE plus 4 Tage mit Icon, Höchstwert in Amber, Tiefstwert in Periwinkle und Regen. So unterscheidet sich der Tiefstwert klar von der gedimmten gefühlten Temperatur in der Stundenreihe. Für heute bis übermorgen gibt es einen Punkt in der Farbe der Sonnenuntergangs-Qualität.
-- **Trenner:** feiner Strich zwischen Stunden und Tagen. Bei amtlichen DWD-Unwettern ab Stufe 3 wird er zur farbigen Warnzeile mit Text.
+- **Trenner:** feiner Strich zwischen Stunden und Tagen. Bei amtlichen DWD-Unwettern ab Stufe 3 wird er zur farbigen Warnzeile mit Text. Der Text hat Vorrang vor dem Strich. Ist er zu lang für die Zeile, zeigt das Widget die längste Kurzfassung, die passt: erst ohne Stärkewörter und mit den Begleiterscheinungen als Aufzählung („GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL bis morgen 06:00“), dann mit Wochentag statt „morgen“, dann nur das Hauptereignis. Die Warnstufe zeigt weiter die Farbe.
 - **Größen:** Die Icons bekommen den Platz, der nach Text, Strich und Abständen bleibt, höchstens das 1,2-Fache der bisherigen Größe. Ohne Regenzeilen sind das 45/37 pt, mit einer Regenzeile 40/34 pt, wenn beide Reihen eine brauchen 34/29 pt. Die Lücken bleiben klein und gleich, der Strich liegt in der Mitte.
 - **Antippen** prüft im Hintergrund Ort und Datenstand: Ortswechsel über 5 km oder meteoblue-Daten älter als 3 Stunden werden neu geholt (im Rahmen des Budgets), DWD-Warnungen immer; danach zeichnet sich das Widget neu.
 
@@ -79,7 +80,7 @@ Wetter/                 Das Scripting-Script (Remote-Quelle der App)
   core/                 Reine Logik ohne Scripting-APIs, vollständig getestet
     meteoblue.ts        API-URL, Antwortprüfung, Credits
     sunsethue.ts        Sonnen-Qualität und Bewertung
-    dwd.ts              DWD-Warnungen über Bright Sky
+    dwd.ts              DWD-Warnungen über Bright Sky, Kurzfassungen der Warntexte
     sun.ts              Sonnenzeiten offline
     planner.ts          Wann wird was abgerufen
     model.ts            Was das Widget zeigt
@@ -89,7 +90,7 @@ Wetter/                 Das Scripting-Script (Remote-Quelle der App)
   data/refresh.ts       Abrufablauf für Widget und App
   platform/             Dünne Hüllen um Scripting-APIs: Speicher, Netz, Ortung und Ortsname, Schlüsselbund, Icons
   app/                  Menü, Keys, Aktualisieren, Status
-  ui/                   theme.ts (Design-Tokens und Raster aus Breite und Höhe) und die Widget-Ansicht
+  ui/                   theme.ts (Design-Tokens und Raster aus Breite und Höhe), textWidth.ts (Textbreite schätzen) und die Widget-Ansicht
 test/                   Vitest-Tests für core/
 types/scripting.d.ts    Typen der genutzten Scripting-APIs
 ```

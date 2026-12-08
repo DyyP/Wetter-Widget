@@ -3,6 +3,7 @@
 import { Button, Circle, HStack, Image, Rectangle, Spacer, Text, VStack, type AppIntent } from "scripting"
 import type { DayColumn, Header, HourSlot, SunInfo, SunSlot, WarningRow, WidgetModel } from "../core/model"
 import { PICTO_ASPECT } from "../core/picto"
+import { fittingText } from "./textWidth"
 import { theme, type Grid } from "./theme"
 
 const { colors, layout, fonts } = theme
@@ -185,18 +186,22 @@ function Gap() {
 
 /**
  * Trenner zwischen Stunden und Tagen: ein feiner Strich über die ganze Breite.
- * E: Bei Unwetter wird er zur Warnzeile in Warnfarbe mit Text.
+ * E: Bei Unwetter wird er zur Warnzeile in Warnfarbe mit Text. Der Text hat
+ * Vorrang vor dem Strich; ist er zu lang, kommt die längste Kurzfassung, die
+ * passt. Ein Stück Strich bleibt immer stehen.
  */
 function Divider(props: { width: number; warning: WarningRow | null }) {
   const { warning } = props
   const color = warning === null ? colors.divider : colors.warning[warning.level]
+  // Symbol etwa 1,2 em breit, dazu zwei Abstände und das Mindeststück Strich
+  const textWidth = props.width - fonts.divider * 1.2 - 2 * layout.dividerSpacing - layout.minDividerLine
   return (
-    <HStack spacing={4} frame={{ width: props.width, height: layout.dividerHeight }}>
+    <HStack spacing={layout.dividerSpacing} frame={{ width: props.width, height: layout.dividerHeight }}>
       {warning === null ? null : (
-        <HStack spacing={4}>
+        <HStack spacing={layout.dividerSpacing} layoutPriority={1}>
           <Image systemName="exclamationmark.triangle.fill" font={fonts.divider} foregroundStyle={color} />
-          <Text font={fonts.divider} fontWeight="bold" foregroundStyle={color} lineLimit={1} minScaleFactor={0.8}>
-            {warning.text}
+          <Text font={fonts.divider} fontWeight="bold" foregroundStyle={color} lineLimit={1} minScaleFactor={0.85}>
+            {fittingText(warning.texts, fonts.divider, textWidth)}
           </Text>
         </HStack>
       )}

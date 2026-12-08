@@ -4,7 +4,7 @@
  * Reine Logik ohne Scripting-APIs.
  */
 
-import { alertText, relevantAlerts, type Alert, type WarningLevel } from "./dwd"
+import { alertTexts, relevantAlerts, type Alert, type WarningLevel } from "./dwd"
 import { formatClock, formatDataTime } from "./format"
 import { addDays, localDateString, weekday } from "./geo"
 import type { Forecast, HourlyPoint } from "./meteoblue"
@@ -71,7 +71,8 @@ export interface DayColumn {
 }
 
 export interface WarningRow {
-  text: string
+  /** Fassungen vom ausführlichsten zum kürzesten; die Ansicht nimmt die erste, die passt */
+  texts: string[]
   level: WarningLevel
 }
 
@@ -145,7 +146,7 @@ export function buildModel(input: ModelInput): ModelResult {
   }
 
   const warningAlert = relevantAlerts(input.alerts, now)[0]
-  const warning = warningAlert === undefined ? null : { text: alertText(warningAlert, now), level: warningAlert.level }
+  const warning = warningAlert === undefined ? null : { texts: alertTexts(warningAlert, now), level: warningAlert.level }
 
   const visibleSlots = slots.slice(0, SLOT_COUNT)
   const days = dayColumns(forecast, input.sunEvents, now)

@@ -123,13 +123,13 @@ describe("Unwetterwarnung", () => {
   const orkan: Alert = { level: 4, event: "ORKANBÖEN", onset: local(25, 14), expires: local(25, 18) }
 
   it("zeigt eine Unwetterwarnung ab Stufe 3", () => {
-    expect(model({ alerts: [orkan] }).warning).toEqual({ text: "ORKANBÖEN bis 18:00", level: 4 })
+    expect(model({ alerts: [orkan] }).warning).toEqual({ texts: ["ORKANBÖEN bis 18:00", "ORKANBÖEN"], level: 4 })
     expect(model({ alerts: [{ ...orkan, level: 2 }] }).warning).toBeNull()
   })
 
   it("trennt Warnung und Header: die Warnung steht am Strich, der Datenstand im Header", () => {
     const m = model({ alerts: [orkan] })
-    expect(m.warning?.text).toBe("ORKANBÖEN bis 18:00")
+    expect(m.warning?.texts[0]).toBe("ORKANBÖEN bis 18:00")
     expect(m.header.text).toBe("Stand 12:05")
   })
 })

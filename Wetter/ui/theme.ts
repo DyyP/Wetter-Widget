@@ -67,6 +67,10 @@ export const theme = {
     slotCornerRadius: 8,
     slotPaddingVertical: 1,
     dividerHeight: 10,
+    /** Abstand zwischen Warnsymbol, Warntext und Strich */
+    dividerSpacing: 4,
+    /** So viel Strich bleibt neben einem langen Warntext mindestens stehen */
+    minDividerLine: 16,
     sunsetDotSize: 4,
     statusDotSize: 5,
   },
