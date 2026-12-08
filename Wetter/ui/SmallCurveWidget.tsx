@@ -1,4 +1,4 @@
-/** Kleines Widget mit Temperaturkurve der nächsten 6 Stunden, Regenband und drei Tagen. */
+/** Kleines Widget mit Temperaturkurve der nächsten 12 Stunden, Regenband und drei Tagen. */
 
 import { Path2D, PathShape, Spacer, Text, ZStack, type AppIntent } from "scripting"
 import type { CurveModel, CurvePoint } from "../core/model"
@@ -33,7 +33,8 @@ export function SmallCurveWidget(props: { model: CurveModel; icons: Icons; size:
 
 /**
  * Von oben nach unten: Werte über den Punkten, Kurve mit Fläche, Regenband,
- * Stunden. Alles in einem Koordinatensystem, damit Werte und Punkte genau
+ * Stunden. Kurve und Regenband nutzen jede Stunde, beschriftet ist jede
+ * zweite. Alles in einem Koordinatensystem, damit Werte und Punkte genau
  * übereinanderliegen.
  */
 function CurveChart(props: { points: CurvePoint[]; frame: CurveFrame; paddingBottom: number }) {
@@ -43,6 +44,7 @@ function CurveChart(props: { points: CurvePoint[]; frame: CurveFrame; paddingBot
   const xy = curvePoints(
     points.map((p) => p.temperature),
     frame.rowWidth,
+    small.curveInset,
     plotTop,
     frame.plotHeight,
   )
@@ -62,7 +64,8 @@ function CurveChart(props: { points: CurvePoint[]; frame: CurveFrame; paddingBot
   area.addLine({ x: last.x, y: plotBottom })
   area.closeSubpath()
 
-  const { wet, dry } = rainBars(points, frame.rowWidth, plotBottom)
+  const { wet, dry } = rainBars(points, xy, plotBottom)
+  const labeled = points.flatMap((p, i) => (p.label === null || xy[i] === undefined ? [] : [{ label: p.label, temperature: p.temperature, at: xy[i], index: i }]))
   return (
     <ZStack frame={{ width: frame.rowWidth, height: frame.height }} padding={{ bottom: props.paddingBottom }}>
       <PathShape
@@ -79,17 +82,17 @@ function CurveChart(props: { points: CurvePoint[]; frame: CurveFrame; paddingBot
       <PathShape path={line} stroke={{ shapeStyle: colors.temperatureMax, strokeStyle: { lineWidth: 2, lineCap: "round", lineJoin: "round" } }} />
       <PathShape path={dry} fill={colors.rainFaint} />
       <PathShape path={wet} fill={colors.rain} />
-      {points.map((p, i) => (
-        <Text position={labelAbove(xy[i])} font={fonts.curveValue} fontWeight="bold" foregroundStyle={colors.text}>
+      {labeled.map((p) => (
+        <Text position={labelAbove(p.at)} font={fonts.curveValue} fontWeight="bold" foregroundStyle={colors.text}>
           {`${p.temperature}°`}
         </Text>
       ))}
-      {points.map((p, i) => (
+      {labeled.map((p) => (
         <Text
-          position={{ x: xy[i]?.x ?? 0, y: frame.height - small.curveHourBand / 2 }}
+          position={{ x: p.at.x, y: frame.height - small.curveHourBand / 2 }}
           font={fonts.curveHour}
           fontWeight="semibold"
-          foregroundStyle={i === 0 ? colors.text : colors.textDim}
+          foregroundStyle={p.index === 0 ? colors.text : colors.textDim}
         >
           {p.label}
         </Text>
@@ -99,24 +102,29 @@ function CurveChart(props: { points: CurvePoint[]; frame: CurveFrame; paddingBot
 }
 
 /** Mitte des Werts knapp über dem Punkt */
-function labelAbove(point: Point | undefined): Point {
-  return { x: point?.x ?? 0, y: (point?.y ?? 0) - small.curveValueBand / 2 - 1 }
+function labelAbove(point: Point): Point {
+  return { x: point.x, y: point.y - small.curveValueBand / 2 - 1 }
 }
 
 /**
- * Regenband unter der Kurve, ein Balken pro Stunde: Höhe nach Regenmenge
- * (voll ab `curveFullRain` mm), ohne Regen ein flacher, blasser Balken.
+ * Regenband unter der Kurve, ein Balken pro Stunde unter ihrem Punkt: Höhe
+ * nach Regenmenge (voll ab `curveFullRain` mm), ohne Regen flach und blass.
  */
-function rainBars(points: CurvePoint[], width: number, top: number): { wet: Path2D; dry: Path2D } {
+function rainBars(points: CurvePoint[], xy: Point[], top: number): { wet: Path2D; dry: Path2D } {
   const wet = new Path2D()
   const dry = new Path2D()
-  const column = width / points.length
+  const first = xy[0]
+  const second = xy[1]
+  const step = first !== undefined && second !== undefined ? second.x - first.x : small.curveInset * 2
+  const width = Math.max(2, step - 2)
   const band = small.curveRainBand - 2
   const minimum = 1.5
   points.forEach((p, i) => {
+    const at = xy[i]
+    if (at === undefined) return
     const height = p.rain > 0 ? Math.max(minimum, Math.min(1, p.rain / small.curveFullRain) * band) : minimum
-    const rect = { x: i * column + 4, y: top + 1 + band - height, width: column - 8, height }
-    ;(p.rain > 0 ? wet : dry).addRoundedRect({ rect, cornerRadius: 1.5 })
+    const rect = { x: at.x - width / 2, y: top + 1 + band - height, width, height }
+    ;(p.rain > 0 ? wet : dry).addRoundedRect({ rect, cornerRadius: 1 })
   })
   return { wet, dry }
 }

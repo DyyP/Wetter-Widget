@@ -96,6 +96,8 @@ export const theme = {
     maxDayIcon: 32,
     /** Tages-Icons unter der Kurve */
     curveDayIcon: 26,
+    /** Kurve: Abstand des ersten und letzten Punkts zum Rand, damit „JETZT“ und der letzte Wert Platz haben */
+    curveInset: 10,
     /** Kurve: Band für die Werte über den Punkten, Regenband, Stundenbeschriftung */
     curveValueBand: 11,
     curveRainBand: 9,

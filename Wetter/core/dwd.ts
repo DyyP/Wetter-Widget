@@ -76,16 +76,37 @@ export function relevantAlerts(alerts: Alert[], now: number, minLevel: WarningLe
  * - "GEWITTER"
  */
 export function alertTexts(alert: Alert, now: number): string[] {
-  const short = shortEventName(alert.event)
-  const main = short.split(", ")[0] ?? short
+  const event = eventName(alert.event)
+  const short = shortEventName(event)
+  const main = mainEvent(short)
   const variants = [
-    withTime(alert.event, timeText(alert, now, "long")),
+    withTime(event, timeText(alert, now, "long")),
     withTime(short, timeText(alert, now, "long")),
     withTime(short, timeText(alert, now, "short")),
     withTime(main, timeText(alert, now, "short")),
     main,
   ]
   return [...new Set(variants)]
+}
+
+/**
+ * Ultrakurz für das kleine Widget: Hauptereignis und grob wann, z. B.
+ * "GLATTEIS ab morgen", "ORKANBÖEN bis 18:00", "STARKREGEN ab Fr". Passt das
+ * nicht, bleibt nur das Hauptereignis.
+ */
+export function compactAlertTexts(alert: Alert, now: number): string[] {
+  const main = mainEvent(shortEventName(eventName(alert.event)))
+  return [...new Set([withTime(main, compactTimeText(alert, now)), main])]
+}
+
+/** Ohne "VORABINFORMATION": dass es eine Vorab-Warnung ist, braucht die Zeile nicht */
+function eventName(event: string): string {
+  return event.replace(/^VORABINFORMATION\s+/, "").trim() || event
+}
+
+/** Erstes Ereignis der Kurzfassung: "GEWITTER, ORKANBÖEN" → "GEWITTER" */
+function mainEvent(short: string): string {
+  return short.split(", ")[0] ?? short
 }
 
 /**
@@ -113,14 +134,25 @@ const INTENSITY_WORDS = new Set([
   "STARKER",
   "STARKES",
   "STRENGER",
+  // Gebeugt nach "UNWETTER vor …" in Vorab-Warnungen
+  "SCHWEREM",
+  "SCHWEREN",
+  "EXTREMEM",
+  "HEFTIGEN",
+  "ERGIEBIGEN",
+  "STARKEN",
+  "STRENGE",
+  "STRENGEM",
 ])
 
 /**
  * DWD-Ereignis ohne Stärkewörter, Begleiterscheinungen als Liste:
- * "SCHWERES GEWITTER mit ORKANBÖEN, HEFTIGEM STARKREGEN und HAGEL" → "GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL"
+ * "SCHWERES GEWITTER mit ORKANBÖEN, HEFTIGEM STARKREGEN und HAGEL" → "GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL",
+ * Vorab-Warnungen ohne "UNWETTER vor": "UNWETTER vor STRENGEM FROST" → "FROST"
  */
 export function shortEventName(event: string): string {
-  const words = event
+  const words = eventName(event)
+    .replace(/^UNWETTER\s+vor\s+/, "")
     .replace(/\s+(mit|und)\s+/g, ", ")
     .split(/\s+/)
     .filter((word) => !INTENSITY_WORDS.has(word))
@@ -136,6 +168,15 @@ function timeText(alert: Alert, now: number, style: "long" | "short"): string | 
   if (alert.onset > now) return `ab ${dayPrefix(alert.onset, now, style)}${formatClock(alert.onset)}`
   if (alert.expires !== null) return `bis ${dayPrefix(alert.expires, now, style)}${formatClock(alert.expires)}`
   return null
+}
+
+/** "ab 18:00" heute, sonst nur der Tag: "ab morgen", "bis Fr" */
+function compactTimeText(alert: Alert, now: number): string | null {
+  const [word, time] = alert.onset > now ? ["ab", alert.onset] : ["bis", alert.expires]
+  if (time === null) return null
+  const days = localDayNumber(time) - localDayNumber(now)
+  const when = days <= 0 ? formatClock(time) : days === 1 ? "morgen" : formatWeekdayShort(time)
+  return `${word} ${when}`
 }
 
 function withTime(event: string, time: string | null): string {

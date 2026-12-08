@@ -15,6 +15,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 | M7 | Budget über 30 Tage mit Anlass je Abruf, Budget zurücksetzen im Menü | erledigt (1.3.0) |
 | M8 | Warnzeile: Text hat Vorrang vor dem Strich, lange Warnungen in passender Kurzfassung | erledigt (1.4.0) |
 | M9 | Kleines Widget: 3 + 3 und Temperaturkurve, Layout per App-Einstellung oder Parameter | erledigt (1.5.0) |
+| M10 | Kurve über 12 Stunden, Warnungen im kleinen Widget ultrakurz, ohne „VORABINFORMATION“ | erledigt (1.6.0) |
 
 ## Was das mittlere Widget zeigt
 
@@ -28,7 +29,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 - **Stundenreihe:** JETZT plus die nächsten Stunden mit meteoblue-Icon (Tag/Nacht), Temperatur, gefühlter Temperatur und Regen.
 - **Sonnen-Slot:** Sonnenauf- oder -untergang als eigene Spalte in der Zeitleiste. Er zeigt das Wetter-Icon dieser Stunde als Tag-Variante, die Qualität von Sunsethue in % und eine deutsche Bewertung. Ohne Sunsethue berechnet das Widget die Uhrzeit selbst.
 - **Tagesreihe:** HEUTE plus 4 Tage mit Icon, Höchstwert in Amber, Tiefstwert in Periwinkle und Regen. So unterscheidet sich der Tiefstwert klar von der gedimmten gefühlten Temperatur in der Stundenreihe. Für heute bis übermorgen gibt es einen Punkt in der Farbe der Sonnenuntergangs-Qualität.
-- **Trenner:** feiner Strich zwischen Stunden und Tagen. Bei amtlichen DWD-Unwettern ab Stufe 3 wird er zur farbigen Warnzeile mit Text. Der Text hat Vorrang vor dem Strich. Ist er zu lang für die Zeile, zeigt das Widget die längste Kurzfassung, die passt: erst ohne Stärkewörter und mit den Begleiterscheinungen als Aufzählung („GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL bis morgen 06:00“), dann mit Wochentag statt „morgen“, dann nur das Hauptereignis. Die Warnstufe zeigt weiter die Farbe.
+- **Trenner:** feiner Strich zwischen Stunden und Tagen. Bei amtlichen DWD-Unwettern ab Stufe 3 wird er zur farbigen Warnzeile mit Text. Der Text hat Vorrang vor dem Strich. Ist er zu lang für die Zeile, zeigt das Widget die längste Kurzfassung, die passt: erst ohne Stärkewörter und mit den Begleiterscheinungen als Aufzählung („GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL bis morgen 06:00“), dann mit Wochentag statt „morgen“, dann nur das Hauptereignis. Die Warnstufe zeigt weiter die Farbe. Bei Vorab-Warnungen fällt „VORABINFORMATION“ weg.
 - **Größen:** Die Icons bekommen den Platz, der nach Text, Strich und Abständen bleibt, höchstens das 1,2-Fache der bisherigen Größe. Ohne Regenzeilen sind das 45/37 pt, mit einer Regenzeile 40/34 pt, wenn beide Reihen eine brauchen 34/29 pt. Die Lücken bleiben klein und gleich, der Strich liegt in der Mitte.
 - **Antippen** (beide Größen) prüft im Hintergrund Ort und Datenstand: Ortswechsel über 5 km oder meteoblue-Daten älter als 3 Stunden werden neu geholt (im Rahmen des Budgets), DWD-Warnungen immer; danach zeichnet sich das Widget neu.
 
@@ -37,7 +38,8 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 Zwei Layouts mit denselben Daten, Farben und Icons wie das mittlere Widget:
 
 - **3 + 3:** oben jetzt, +2 h und +4 h, unten HEUTE und die nächsten zwei Tage. Fällt ein Sonnenauf- oder -untergang vor die +4-h-Stunde, ersetzt er die +2-h-Spalte. Der Strich hat oben und unten 7 pt Abstand; die Icons bekommen den übrigen Platz, höchstens 36/32 pt.
-- **Kurve:** Temperatur der nächsten 6 Stunden als weiche Kurve mit Fläche, die Werte an den Punkten, darunter ein Regenband (immer sichtbar, Höhe nach Regenmenge), unten die drei Tage. Die Kurve schießt zwischen zwei Werten nie über sie hinaus.
+- **Kurve:** Temperatur der nächsten 12 Stunden als weiche Kurve mit Fläche. Kurve und Regenband nutzen jede Stunde, beschriftet (Wert und Uhrzeit) ist jede zweite. Das Regenband ist immer sichtbar, die Balkenhöhe folgt der Regenmenge. Unten die drei Tage. Die Kurve schießt zwischen zwei Werten nie über sie hinaus.
+- **Warnungen:** ultrakurz, nur Hauptereignis und grob wann: „GLATTEIS ab morgen“, „ORKANBÖEN bis 18:00“, „STARKREGEN ab Fr“.
 - **Header:** Ort und Farbpunkt wie im mittleren Widget, als Datenstand nur die Uhrzeit („12:01“, „gestern 17:02“) bzw. „Key prüfen“.
 - **Welches Layout:** Im Script unter **Kleines Widget: Layout** den Standard für alle kleinen Widgets wählen. Ein einzelnes Widget kann ihn im Parameter-Feld überschreiben: `kurve` oder `raster`; leer heißt Standard. So passen auch beide nebeneinander.
 - Alle Widgets teilen einen Abruf: Das zuerst laufende holt die Daten, die anderen lesen den Speicher.

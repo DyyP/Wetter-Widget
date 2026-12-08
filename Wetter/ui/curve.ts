@@ -16,15 +16,16 @@ export interface CubicSegment {
 }
 
 /**
- * Ein Punkt pro Wert in der Mitte seiner Spalte. Der höchste Wert liegt bei
- * `top`, der tiefste bei `top + height`; sind alle gleich, in der Mitte.
+ * Ein Punkt pro Wert, gleichmäßig von `inset` bis `width - inset` (Platz für
+ * die Beschriftung an den Enden). Der höchste Wert liegt bei `top`, der
+ * tiefste bei `top + height`; sind alle gleich, in der Mitte.
  */
-export function curvePoints(values: readonly number[], width: number, top: number, height: number): Point[] {
+export function curvePoints(values: readonly number[], width: number, inset: number, top: number, height: number): Point[] {
   const max = Math.max(...values)
   const min = Math.min(...values)
-  const column = width / values.length
+  const step = values.length > 1 ? (width - 2 * inset) / (values.length - 1) : 0
   return values.map((value, i) => ({
-    x: (i + 0.5) * column,
+    x: values.length > 1 ? inset + i * step : width / 2,
     y: max === min ? top + height / 2 : top + ((max - value) / (max - min)) * height,
   }))
 }

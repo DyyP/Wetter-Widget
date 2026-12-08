@@ -268,13 +268,25 @@ describe("Kleines Widget: 3 + 3", () => {
   })
 })
 
+describe("Warntext je Größe", () => {
+  const glatteis: Alert = { level: 3, event: "GLATTEIS", onset: local(26, 6), expires: local(26, 11) }
+
+  it("ist im kleinen Widget ultrakurz, im mittleren ausführlich", () => {
+    expect(smallGrid({ alerts: [glatteis] }).warning?.texts).toEqual(["GLATTEIS ab morgen", "GLATTEIS"])
+    expect(smallCurve({ alerts: [glatteis] }).warning?.texts[0]).toBe("GLATTEIS ab morgen")
+    expect(model({ alerts: [glatteis] }).warning?.texts[0]).toBe("GLATTEIS ab morgen 06:00")
+  })
+})
+
 describe("Kleines Widget: Kurve", () => {
-  it("liefert Temperatur und Regen der nächsten 6 Stunden", () => {
+  it("liefert 12 Stunden Stunde für Stunde, beschriftet alle 2 Stunden", () => {
     const m = smallCurve()
-    expect(m.points.map((p) => p.label)).toEqual(["JETZT", "16", "17", "18", "19", "20"])
+    expect(m.points).toHaveLength(13)
+    expect(m.points.map((p) => p.label)).toEqual(["JETZT", null, "17", null, "19", null, "21", null, "23", null, "01", null, "03"])
     expect(m.points[0]).toEqual({ label: "JETZT", temperature: 5, rain: 0 })
-    // Regen um 17 Uhr: 0,44 mm → 0,4
+    // Regen um 17 Uhr: 0,44 mm → 0,4, auch an unbeschrifteten Stunden genutzt
     expect(m.points[2]?.rain).toBe(0.4)
+    expect(m.points[3]?.rain).toBe(0)
     expect(m.days).toHaveLength(3)
   })
 

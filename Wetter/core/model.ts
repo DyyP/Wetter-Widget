@@ -5,7 +5,7 @@
  * jedes Layout wählt daraus seinen Ausschnitt. Reine Logik ohne Scripting-APIs.
  */
 
-import { alertTexts, relevantAlerts, type Alert, type WarningLevel } from "./dwd"
+import { alertTexts, compactAlertTexts, relevantAlerts, type Alert, type WarningLevel } from "./dwd"
 import { formatClock, formatDataTime } from "./format"
 import { addDays, localDateString, weekday } from "./geo"
 import type { Layout } from "./layout"
@@ -19,9 +19,10 @@ const HOUR = 3_600_000
 /** Mittleres Widget: Stunden-Spalten plus höchstens ein Sonnen-Slot, Tage */
 const SLOT_COUNT = 6
 const DAY_COUNT = 5
-/** Kleines Widget: Tage, Stunden der Kurve */
+/** Kleines Widget: Tage; Kurve über 12 Stunden, beschriftet alle 2 Stunden */
 const SMALL_DAY_COUNT = 3
-const CURVE_HOURS = 6
+const CURVE_HOURS = 12
+const CURVE_LABEL_STEP = 2
 /** Ein gerade vergangenes Sonnenereignis bleibt so lange sichtbar (wie bisher) */
 const SUN_GRACE_MS = 10 * 60_000
 /**
@@ -126,18 +127,19 @@ export interface GridModel extends CommonModel {
   hourRainRow: boolean
 }
 
-/** Ein Punkt der Temperaturkurve */
+/** Ein Punkt der Temperaturkurve, einer pro Stunde */
 export interface CurvePoint {
-  /** "JETZT" oder "16" */
-  label: string
+  /** "JETZT" oder "17" an jeder zweiten Stunde, sonst null (Punkt nur für den Verlauf) */
+  label: string | null
   temperature: number
   /** mm, auf 0,1 gerundet */
   rain: number
 }
 
-/** Kleines Widget mit Temperaturkurve der nächsten Stunden, Tage unten */
+/** Kleines Widget mit Temperaturkurve der nächsten 12 Stunden, Tage unten */
 export interface CurveModel extends CommonModel {
   layout: "small-curve"
+  /** Jetzt bis +12 h, jede Stunde */
   points: CurvePoint[]
 }
 
@@ -170,13 +172,15 @@ export function buildModel(input: ModelInput, layout: Layout): ModelResult {
   const hours = forecast.hourly.slice(nowIndex, nowIndex + SLOT_COUNT).filter((h) => isHourlyPictocode(h.pictocode))
   const sun = nextSunEvent(input, forecast)
   const warningAlert = relevantAlerts(input.alerts, now)[0]
+  // Das kleine Widget zeigt Warnungen ultrakurz ("GLATTEIS ab morgen")
+  const warningTexts = layout === "medium" ? alertTexts : compactAlertTexts
 
   /** `headerSun`: Sonnenereignis für die Header-Mitte, wenn es nicht in der Zeitleiste steht */
   const common = (dayCount: number, headerSun: SunEventTime | null): CommonModel => {
     const days = dayColumns(forecast, input.sunEvents, now, dayCount)
     return {
       header: headerFor(input, fetchedAt, headerSun === null ? null : sunInfo(headerSun)),
-      warning: warningAlert === undefined ? null : { texts: alertTexts(warningAlert, now), level: warningAlert.level },
+      warning: warningAlert === undefined ? null : { texts: warningTexts(warningAlert, now), level: warningAlert.level },
       days,
       dayRainRow: days.some((day) => day.rain !== null),
       nextRefresh: startOfNextHour(now),
@@ -201,8 +205,9 @@ export function buildModel(input: ModelInput, layout: Layout): ModelResult {
       return { ok: true, model: { layout, slots, hourRainRow: needsExtraRow(slots), ...common(SMALL_DAY_COUNT, null) } }
     }
     case "small-curve": {
-      const points = hours.slice(0, CURVE_HOURS).map((hour, i) => ({
-        label: i === 0 ? "JETZT" : formatClock(hour.time).slice(0, 2),
+      // Der Verlauf nutzt jede Stunde, auch ohne gültiges Icon
+      const points = forecast.hourly.slice(nowIndex, nowIndex + CURVE_HOURS + 1).map((hour, i) => ({
+        label: i % CURVE_LABEL_STEP !== 0 ? null : i === 0 ? "JETZT" : formatClock(hour.time).slice(0, 2),
         temperature: roundTemperature(hour.temperature),
         rain: Math.round(hour.precipitation * 10) / 10,
       }))
