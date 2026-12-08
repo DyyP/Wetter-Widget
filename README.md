@@ -1,6 +1,6 @@
 # Wetter-Widget
 
-Mittleres Home-Bildschirm-Widget für die iOS-App [Scripting](https://apps.apple.com/app/id6479691128).
+Mittleres und kleines Home-Bildschirm-Widget für die iOS-App [Scripting](https://apps.apple.com/app/id6479691128).
 Es zeigt Wetterdaten von [meteoblue](https://www.meteoblue.com) mit den offiziellen meteoblue-Icons,
 die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtliche DWD-Unwetterwarnungen.
 
@@ -14,8 +14,9 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 | M6 | Feinschliff: Höchst/Tiefst in Farbe, Sonne in der Header-Mitte, größere Icons | erledigt (1.2.0) |
 | M7 | Budget über 30 Tage mit Anlass je Abruf, Budget zurücksetzen im Menü | erledigt (1.3.0) |
 | M8 | Warnzeile: Text hat Vorrang vor dem Strich, lange Warnungen in passender Kurzfassung | erledigt (1.4.0) |
+| M9 | Kleines Widget: 3 + 3 und Temperaturkurve, Layout per App-Einstellung oder Parameter | erledigt (1.5.0) |
 
-## Was das Widget zeigt
+## Was das mittlere Widget zeigt
 
 - **Header:** links die erkannte Stadt mit Pfeil, in der Mitte das nächste Sonnenereignis, rechts ein Farbpunkt mit dem Datenstand.
   - Mitte: nachts der Sonnenaufgang, vormittags der Sonnenuntergang, z. B. „07:52 · 64%“ mit Symbol und Prozent in der Qualitätsfarbe. Steht das Ereignis schon als Sonnen-Slot in der Zeitleiste, bleibt die Mitte frei.
@@ -29,7 +30,17 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 - **Tagesreihe:** HEUTE plus 4 Tage mit Icon, Höchstwert in Amber, Tiefstwert in Periwinkle und Regen. So unterscheidet sich der Tiefstwert klar von der gedimmten gefühlten Temperatur in der Stundenreihe. Für heute bis übermorgen gibt es einen Punkt in der Farbe der Sonnenuntergangs-Qualität.
 - **Trenner:** feiner Strich zwischen Stunden und Tagen. Bei amtlichen DWD-Unwettern ab Stufe 3 wird er zur farbigen Warnzeile mit Text. Der Text hat Vorrang vor dem Strich. Ist er zu lang für die Zeile, zeigt das Widget die längste Kurzfassung, die passt: erst ohne Stärkewörter und mit den Begleiterscheinungen als Aufzählung („GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL bis morgen 06:00“), dann mit Wochentag statt „morgen“, dann nur das Hauptereignis. Die Warnstufe zeigt weiter die Farbe.
 - **Größen:** Die Icons bekommen den Platz, der nach Text, Strich und Abständen bleibt, höchstens das 1,2-Fache der bisherigen Größe. Ohne Regenzeilen sind das 45/37 pt, mit einer Regenzeile 40/34 pt, wenn beide Reihen eine brauchen 34/29 pt. Die Lücken bleiben klein und gleich, der Strich liegt in der Mitte.
-- **Antippen** prüft im Hintergrund Ort und Datenstand: Ortswechsel über 5 km oder meteoblue-Daten älter als 3 Stunden werden neu geholt (im Rahmen des Budgets), DWD-Warnungen immer; danach zeichnet sich das Widget neu.
+- **Antippen** (beide Größen) prüft im Hintergrund Ort und Datenstand: Ortswechsel über 5 km oder meteoblue-Daten älter als 3 Stunden werden neu geholt (im Rahmen des Budgets), DWD-Warnungen immer; danach zeichnet sich das Widget neu.
+
+## Das kleine Widget
+
+Zwei Layouts mit denselben Daten, Farben und Icons wie das mittlere Widget:
+
+- **3 + 3:** oben jetzt, +2 h und +4 h, unten HEUTE und die nächsten zwei Tage. Fällt ein Sonnenauf- oder -untergang vor die +4-h-Stunde, ersetzt er die +2-h-Spalte. Der Strich hat oben und unten 7 pt Abstand; die Icons bekommen den übrigen Platz, höchstens 36/32 pt.
+- **Kurve:** Temperatur der nächsten 6 Stunden als weiche Kurve mit Fläche, die Werte an den Punkten, darunter ein Regenband (immer sichtbar, Höhe nach Regenmenge), unten die drei Tage. Die Kurve schießt zwischen zwei Werten nie über sie hinaus.
+- **Header:** Ort und Farbpunkt wie im mittleren Widget, als Datenstand nur die Uhrzeit („12:01“, „gestern 17:02“) bzw. „Key prüfen“.
+- **Welches Layout:** Im Script unter **Kleines Widget: Layout** den Standard für alle kleinen Widgets wählen. Ein einzelnes Widget kann ihn im Parameter-Feld überschreiben: `kurve` oder `raster`; leer heißt Standard. So passen auch beide nebeneinander.
+- Alle Widgets teilen einen Abruf: Das zuerst laufende holt die Daten, die anderen lesen den Speicher.
 
 ## Wie es aktuell bleibt
 
@@ -57,10 +68,10 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 3. Script `Wetter` starten:
    - **API-Keys einrichten:** meteoblue- und Sunsethue-Key. Sie liegen nur im Schlüsselbund dieses iPhones.
    - **Jetzt aktualisieren:** holt einmal alle Daten, merkt sich den Standort und rendert die 87 meteoblue-Icons als scharfe Bilder. Danach arbeitet das Widget selbstständig.
-4. **Widget hinzufügen:** Home-Bildschirm lange drücken → `+` → Scripting → mittleres Widget → *Widget bearbeiten* → Script `Wetter`. Parameter leer lassen, „Remote Updates“ aus, „When Interacting“ auf „Nichts tun“ (dann aktualisiert Antippen das Widget).
+4. **Widget hinzufügen:** Home-Bildschirm lange drücken → `+` → Scripting → mittleres oder kleines Widget → *Widget bearbeiten* → Script `Wetter`. „Remote Updates“ aus, „When Interacting“ auf „Nichts tun“ (dann aktualisiert Antippen das Widget). Parameter beim mittleren Widget leer lassen; beim kleinen leer (Standard aus der App), `kurve` oder `raster`.
 5. **Standort für Widgets erlauben:** iOS-Einstellungen → Datenschutz & Sicherheit → Ortungsdienste → Scripting → *Beim Verwenden der App oder Widgets*.
 
-**Status anzeigen** im Script zeigt Keys, letzte Abrufe mit Fehlern, Budget mit Anlässen und das Ergebnis des letzten Widget-Durchlaufs.
+**Status anzeigen** im Script zeigt Keys, letzte Abrufe mit Fehlern, Budget mit Anlässen und das Ergebnis des letzten Widget-Durchlaufs. **Widget-Vorschau** zeigt das mittlere Widget und beide kleinen Layouts mit den echten Daten.
 
 ## Entwicklung
 
@@ -83,14 +94,17 @@ Wetter/                 Das Scripting-Script (Remote-Quelle der App)
     dwd.ts              DWD-Warnungen über Bright Sky, Kurzfassungen der Warntexte
     sun.ts              Sonnenzeiten offline
     planner.ts          Wann wird was abgerufen
-    model.ts            Was das Widget zeigt
+    model.ts            Was das Widget zeigt: gemeinsamer Teil und Ausschnitt je Layout
+    layout.ts           Welches Layout: Widget-Größe, Parameter, App-Einstellung
     picto.ts            Namen der meteoblue-Icons
     svg.ts              Löst <use>-Verweise der Icons für den Scripting-Renderer auf
     format.ts, geo.ts   Formatierung, Koordinaten, Kalendertage, Ortsname
   data/refresh.ts       Abrufablauf für Widget und App
-  platform/             Dünne Hüllen um Scripting-APIs: Speicher, Netz, Ortung und Ortsname, Schlüsselbund, Icons
+  platform/             Dünne Hüllen um Scripting-APIs: Speicher, Einstellungen, Netz, Ortung und Ortsname, Schlüsselbund, Icons
   app/                  Menü, Keys, Aktualisieren, Status
-  ui/                   theme.ts (Design-Tokens und Raster aus Breite und Höhe), textWidth.ts (Textbreite schätzen) und die Widget-Ansicht
+  ui/                   theme.ts (Design-Tokens, Raster aus Breite und Höhe), parts.tsx (gemeinsame Bausteine),
+                        MediumWidget, SmallGridWidget, SmallCurveWidget, WidgetView (wählt die Ansicht),
+                        curve.ts (Kurvengeometrie), textWidth.ts (Textbreite schätzen)
 test/                   Vitest-Tests für core/
 types/scripting.d.ts    Typen der genutzten Scripting-APIs
 ```

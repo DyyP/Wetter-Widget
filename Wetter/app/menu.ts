@@ -3,15 +3,17 @@
  * Eine Schleife lässt sich in Scripting nicht zuverlässig schließen.
  */
 
-import { Script, Widget } from "scripting"
+import { Script } from "scripting"
 import { resetMeteoblueBudget } from "./budget"
 import { manageKeys } from "./keys"
 import { refreshNow } from "./refreshNow"
 import { showStatus } from "./status"
+import { chooseSmallLayout, previewWidget } from "./widgets"
 
 export async function runMenu(): Promise<void> {
   const actions: { label: string; run: () => Promise<void>; destructive?: boolean }[] = [
-    { label: "Widget-Vorschau", run: () => Widget.preview({ family: "systemMedium" }) },
+    { label: "Widget-Vorschau", run: previewWidget },
+    { label: "Kleines Widget: Layout", run: chooseSmallLayout },
     { label: "Jetzt aktualisieren", run: refreshNow },
     { label: "Status anzeigen", run: showStatus },
     { label: "API-Keys einrichten", run: manageKeys },

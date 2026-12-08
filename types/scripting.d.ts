@@ -47,6 +47,20 @@ declare module "scripting" {
     | number
     | { horizontal?: EdgeLength; vertical?: EdgeLength; leading?: EdgeLength; trailing?: EdgeLength; top?: EdgeLength; bottom?: EdgeLength }
 
+  interface Point {
+    x: number
+    y: number
+  }
+
+  /** Farbverlauf entlang einer Linie; Punkte relativ zur Form (0–1) */
+  interface LinearGradient {
+    stops: { color: Color; location: number }[]
+    startPoint: Point
+    endPoint: Point
+  }
+
+  type ShapeStyle = Color | LinearGradient
+
   interface Frame {
     width?: number
     height?: number
@@ -69,6 +83,8 @@ declare module "scripting" {
     minScaleFactor?: number
     /** Höhere Priorität bekommt bei Platzmangel zuerst ihren Platz */
     layoutPriority?: number
+    /** Mitte der Ansicht im Koordinatensystem des Elternteils */
+    position?: Point
     /** Darstellung von Buttons; "plain" zeigt nur den Inhalt */
     buttonStyle?: "automatic" | "bordered" | "borderedProminent" | "borderless" | "plain"
     /** Hintergrund, den iOS im getönten oder klaren Modus automatisch weglässt */
@@ -89,11 +105,33 @@ declare module "scripting" {
 
   function VStack(props: StackProps): VirtualNode
   function HStack(props: StackProps): VirtualNode
+  function ZStack(props: StackProps): VirtualNode
   function Spacer(props: { minLength?: number }): VirtualNode
   function Text(props: CommonViewProps): VirtualNode
   function Image(props: ImageProps): VirtualNode
   function Circle(props: CommonViewProps & { fill?: Color }): VirtualNode
   function Rectangle(props: CommonViewProps & { fill?: Color }): VirtualNode
+  /** Vektorpfad wie SwiftUI `Path`, gezeichnet mit `PathShape` */
+  class Path2D {
+    constructor()
+    move(to: Point): Path2D
+    addLine(to: Point): Path2D
+    addCurve(to: Point, control1: Point, control2: Point): Path2D
+    addRoundedRect(options: { rect: { x: number; y: number; width: number; height: number }; cornerRadius?: number }): Path2D
+    closeSubpath(): Path2D
+  }
+
+  function PathShape(
+    props: CommonViewProps & {
+      path: Path2D
+      fill?: ShapeStyle
+      stroke?: {
+        shapeStyle: ShapeStyle
+        strokeStyle: { lineWidth: number; lineCap?: "butt" | "round" | "square"; lineJoin?: "miter" | "round" | "bevel" }
+      }
+    },
+  ): VirtualNode
+
   /** Im Widget löst ein Tipp die AppIntent aus (Hintergrund, app_intents.tsx) */
   function Button(props: CommonViewProps & { intent: AppIntent<unknown> }): VirtualNode
   /** Nur in der App verwenden: Im Widget sprengt das Umrechnen das Speicherlimit */
@@ -133,10 +171,12 @@ declare module "scripting" {
     static readonly family: WidgetFamily
     /** Tatsächliche Größe des Widgets in pt */
     static readonly displaySize: { width: number; height: number }
+    /** Parameter-Feld aus den Widget-Einstellungen; ohne Eingabe nicht verlässlich gesetzt */
+    static readonly parameter: string | undefined
     /** Nach dem Aufruf läuft im Widget kein weiterer Code */
     static present(element: VirtualNode, reloadPolicy?: WidgetReloadPolicy): void
-    /** Nur in der App: rendert widget.tsx als Vorschau */
-    static preview(options?: { family?: WidgetFamily }): Promise<void>
+    /** Nur in der App: rendert widget.tsx als Vorschau, optional mit Parametern (Werte als JSON-Text) */
+    static preview(options?: { family?: WidgetFamily; parameters?: { options: Record<string, string>; default: string } }): Promise<void>
     static reloadAll(): void
   }
 

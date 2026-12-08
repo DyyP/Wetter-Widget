@@ -5,14 +5,16 @@
 
 import { Widget } from "scripting"
 import { RefreshIntent } from "./app_intents"
+import { resolveLayout } from "./core/layout"
 import { buildModel, modelIconNames } from "./core/model"
 import { meteoblueKeyRejected } from "./core/planner"
 import { refresh } from "./data/refresh"
 import { loadData, loadPlanner, saveWidgetRun, type PlannerStore, type StoredData } from "./platform/cache"
 import { renderedIcons } from "./platform/icons"
 import { readSecret } from "./platform/secrets"
-import { gridFor } from "./ui/theme"
-import { MessageWidget, WeatherWidget } from "./ui/WeatherWidget"
+import { loadSettings } from "./platform/settings"
+import { MessageWidget } from "./ui/parts"
+import { WidgetView } from "./ui/WidgetView"
 
 /** Nach einem Hinweis statt Wetter: in 15 Minuten erneut versuchen */
 const RETRY_MS = 15 * 60_000
@@ -21,8 +23,9 @@ const AFTER_HOUR_MS = 60_000
 
 async function main(): Promise<void> {
   const now = Date.now()
-  if (Widget.family !== "systemMedium") {
-    await showMessage(now, "Das Wetter-Widget gibt es nur in mittlerer Größe.", null)
+  const layout = resolveLayout(Widget.family, Widget.parameter ?? "", (await loadSettings()).smallLayout)
+  if (layout === null) {
+    await showMessage(now, "Das Wetter-Widget gibt es in klein und mittel.", null)
     return
   }
 
@@ -50,7 +53,7 @@ async function main(): Promise<void> {
     locationFresh: state.locationFresh,
     fetchFailed: [planner.meteoblue, planner.sunsethue, planner.warnings].some((source) => source.lastError !== null),
     keyRejected,
-  })
+  }, layout)
   if (!result.ok) {
     const text =
       readSecret("meteoblue") === null
@@ -71,20 +74,18 @@ async function main(): Promise<void> {
   }
 
   await saveWidgetRun({ time: now, result: "Wetter", error })
-  Widget.present(
-    <WeatherWidget
-      model={result.model}
-      icons={icons}
-      grid={gridFor(Widget.displaySize, { hour: result.model.hourRainRow, day: result.model.dayRainRow })}
-      tapIntent={RefreshIntent(undefined)}
-    />,
-    { policy: "after", date: new Date(result.model.nextRefresh + AFTER_HOUR_MS) },
-  )
+  Widget.present(<WidgetView model={result.model} icons={icons} size={Widget.displaySize} tapIntent={RefreshIntent(undefined)} />, {
+    policy: "after",
+    date: new Date(result.model.nextRefresh + AFTER_HOUR_MS),
+  })
 }
 
 async function showMessage(now: number, text: string, error: string | null): Promise<void> {
   await saveWidgetRun({ time: now, result: text, error })
-  Widget.present(<MessageWidget title="Wetter-Widget" message={text} />, { policy: "after", date: new Date(now + RETRY_MS) })
+  Widget.present(<MessageWidget title="Wetter-Widget" message={text} compact={Widget.family === "systemSmall"} />, {
+    policy: "after",
+    date: new Date(now + RETRY_MS),
+  })
 }
 
 function errorText(error: unknown): string {
@@ -92,7 +93,7 @@ function errorText(error: unknown): string {
 }
 
 main().catch((error: unknown) => {
-  Widget.present(<MessageWidget title="Wetter-Widget: Fehler" message={errorText(error)} />, {
+  Widget.present(<MessageWidget title="Wetter-Widget: Fehler" message={errorText(error)} compact={Widget.family === "systemSmall"} />, {
     policy: "after",
     date: new Date(Date.now() + RETRY_MS),
   })

@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest"
 import type { Alert } from "../Wetter/core/dwd"
 import type { Forecast } from "../Wetter/core/meteoblue"
-import { buildModel, formatRain, modelIconNames, roundTemperature, type HourSlot, type ModelInput, type SunSlot } from "../Wetter/core/model"
+import type { Layout } from "../Wetter/core/layout"
+import {
+  buildModel,
+  formatRain,
+  modelIconNames,
+  roundTemperature,
+  type CurveModel,
+  type GridModel,
+  type HourSlot,
+  type ModelInput,
+  type SunSlot,
+  type WidgetModel,
+} from "../Wetter/core/model"
 import type { SunEvent } from "../Wetter/core/sunsethue"
 
 // Testzeitzone Europe/Berlin, 25.11.2026 ist ein Mittwoch. Ort: Berlin.
@@ -47,10 +59,29 @@ const base: ModelInput = {
   keyRejected: false,
 }
 
-function model(overrides: Partial<ModelInput> = {}) {
-  const result = buildModel({ ...base, ...overrides })
+function build(layout: Layout, overrides: Partial<ModelInput>): WidgetModel {
+  const result = buildModel({ ...base, ...overrides }, layout)
   if (!result.ok) throw new Error(`kein Modell: ${result.reason}`)
   return result.model
+}
+
+/** Mittleres Widget */
+function model(overrides: Partial<ModelInput> = {}): GridModel {
+  const m = build("medium", overrides)
+  if (m.layout === "small-curve") throw new Error("falsches Layout")
+  return m
+}
+
+function smallGrid(overrides: Partial<ModelInput> = {}): GridModel {
+  const m = build("small-grid", overrides)
+  if (m.layout === "small-curve") throw new Error("falsches Layout")
+  return m
+}
+
+function smallCurve(overrides: Partial<ModelInput> = {}): CurveModel {
+  const m = build("small-curve", overrides)
+  if (m.layout !== "small-curve") throw new Error("falsches Layout")
+  return m
 }
 
 describe("Stunden-Slots", () => {
@@ -136,7 +167,14 @@ describe("Unwetterwarnung", () => {
 
 describe("Header", () => {
   it("zeigt Ort, frische Ortung und grünen Datenstand, wenn alles nach Plan läuft", () => {
-    expect(model().header).toEqual({ place: "Berlin", locationFresh: true, sun: null, status: "ok", text: "Stand 12:05" })
+    expect(model().header).toEqual({
+      place: "Berlin",
+      locationFresh: true,
+      sun: null,
+      status: "ok",
+      text: "Stand 12:05",
+      compactText: "12:05",
+    })
   })
 
   it("zeigt das nächste Sonnenereignis nur, wenn es nicht schon in der Zeitleiste steht", () => {
@@ -196,8 +234,53 @@ describe("Neuzeichnen und Icons", () => {
 
 describe("ohne brauchbare Daten", () => {
   it("meldet fehlende oder veraltete Daten", () => {
-    expect(buildModel({ ...base, forecast: null })).toEqual({ ok: false, reason: "no-data" })
-    expect(buildModel({ ...base, now: local(28, 12) })).toEqual({ ok: false, reason: "outdated" })
+    for (const layout of ["medium", "small-grid", "small-curve"] as const) {
+      expect(buildModel({ ...base, forecast: null }, layout)).toEqual({ ok: false, reason: "no-data" })
+      expect(buildModel({ ...base, now: local(28, 12) }, layout)).toEqual({ ok: false, reason: "outdated" })
+    }
+  })
+})
+
+describe("Kleines Widget: 3 + 3", () => {
+  it("zeigt jetzt, +2 h und +4 h und drei Tage", () => {
+    // 21:05: kein Sonnenereignis in den nächsten 4 Stunden
+    const m = smallGrid({ now: local(25, 21, 5) })
+    expect(m.slots.map((s) => s.label)).toEqual(["JETZT", "23:00", "01:00"])
+    expect(m.days.map((d) => d.label)).toEqual(["HEUTE", "DO", "FR"])
+    expect(m.header.sun).toBeNull()
+  })
+
+  it("ersetzt +2 h durch das Sonnenereignis, wenn es vor +4 h liegt", () => {
+    const m = smallGrid({ sunEvents: [sunset("2026-11-25", local(25, 16, 1), 0.72)] })
+    expect(m.slots.map((s) => s.label)).toEqual(["JETZT", "16:01", "19:00"])
+    expect(m.slots[1]).toMatchObject({ kind: "sun", quality: 0.72, level: "high" })
+    // Die Bewertung des Sonnen-Slots braucht die 4. Zeile
+    expect(m.hourRainRow).toBe(true)
+  })
+
+  it("hat einen kurzen Datenstand für den kleinen Header", () => {
+    expect(smallGrid().header.compactText).toBe("12:05")
+    expect(smallGrid({ keyRejected: true }).header.compactText).toBe("Key prüfen")
+    expect(smallGrid({ now: local(26, 9, 30), forecast: fetched(local(25, 17, 2)) }).header).toMatchObject({
+      status: "bad",
+      compactText: "gestern 17:02",
+    })
+  })
+})
+
+describe("Kleines Widget: Kurve", () => {
+  it("liefert Temperatur und Regen der nächsten 6 Stunden", () => {
+    const m = smallCurve()
+    expect(m.points.map((p) => p.label)).toEqual(["JETZT", "16", "17", "18", "19", "20"])
+    expect(m.points[0]).toEqual({ label: "JETZT", temperature: 5, rain: 0 })
+    // Regen um 17 Uhr: 0,44 mm → 0,4
+    expect(m.points[2]?.rain).toBe(0.4)
+    expect(m.days).toHaveLength(3)
+  })
+
+  it("braucht nur die Icons der Tage", () => {
+    const m = smallCurve()
+    expect(modelIconNames(m)).toEqual(m.days.map((d) => d.icon))
   })
 })
 
