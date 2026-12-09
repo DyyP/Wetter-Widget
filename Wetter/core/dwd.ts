@@ -6,7 +6,7 @@
  * not covered by the DWD“ (geprüft 11/2026): Dort gibt es keine DWD-Warnungen.
  */
 
-import { formatClock, formatDayMonth, localDayNumber } from "./format"
+import { formatClock, formatDayMonth, formatWeekdayShort, localDayNumber } from "./format"
 import { round, type Coordinates } from "./geo"
 
 const BRIGHTSKY_ALERTS_URL = "https://api.brightsky.dev/alerts"
@@ -65,16 +65,128 @@ export function relevantAlerts(alerts: Alert[], now: number, minLevel: WarningLe
     .sort((a, b) => b.level - a.level || a.onset - b.onset)
 }
 
-/** "ORKANBÖEN bis 18:00", "ORKANBÖEN ab morgen 06:00" */
-export function alertText(alert: Alert, now: number): string {
-  if (alert.onset > now) return `${alert.event} ab ${dayPrefix(alert.onset, now)}${formatClock(alert.onset)}`
-  if (alert.expires !== null) return `${alert.event} bis ${dayPrefix(alert.expires, now)}${formatClock(alert.expires)}`
-  return alert.event
+/**
+ * Text der Warnzeile in Fassungen vom ausführlichsten zum kürzesten. Die
+ * Ansicht nimmt die erste, die in die Zeile passt. Die Warnstufe zeigt die
+ * Farbe, deshalb dürfen die Kurzfassungen Stärkewörter weglassen:
+ * - "SCHWERES GEWITTER mit ORKANBÖEN, HEFTIGEM STARKREGEN und HAGEL bis morgen 06:00"
+ * - "GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL bis morgen 06:00"
+ * - "GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL bis Mi 06:00"
+ * - "GEWITTER bis Mi 06:00"
+ * - "GEWITTER"
+ */
+export function alertTexts(alert: Alert, now: number): string[] {
+  const event = eventName(alert.event)
+  const short = shortEventName(event)
+  const main = mainEvent(short)
+  const variants = [
+    withTime(event, timeText(alert, now, "long")),
+    withTime(short, timeText(alert, now, "long")),
+    withTime(short, timeText(alert, now, "short")),
+    withTime(main, timeText(alert, now, "short")),
+    main,
+  ]
+  return [...new Set(variants)]
 }
 
-function dayPrefix(time: number, now: number): string {
+/**
+ * Ultrakurz für das kleine Widget: Hauptereignis und grob wann, z. B.
+ * "GLATTEIS ab morgen", "ORKANBÖEN bis 18:00", "STARKREGEN ab Fr". Passt das
+ * nicht, bleibt nur das Hauptereignis.
+ */
+export function compactAlertTexts(alert: Alert, now: number): string[] {
+  const main = mainEvent(shortEventName(eventName(alert.event)))
+  return [...new Set([withTime(main, compactTimeText(alert, now)), main])]
+}
+
+/** Ohne "VORABINFORMATION": dass es eine Vorab-Warnung ist, braucht die Zeile nicht */
+function eventName(event: string): string {
+  return event.replace(/^VORABINFORMATION\s+/, "").trim() || event
+}
+
+/** Erstes Ereignis der Kurzfassung: "GEWITTER, ORKANBÖEN" → "GEWITTER" */
+function mainEvent(short: string): string {
+  return short.split(", ")[0] ?? short
+}
+
+/**
+ * Stärkewörter, die DWD-Ereignissen vorangestellt sind ("SCHWERES GEWITTER",
+ * "EXTREM HEFTIGER STARKREGEN", "STRENGER FROST"). Die Stufe steckt in der Farbe.
+ */
+const INTENSITY_WORDS = new Set([
+  "SCHWERE",
+  "SCHWERES",
+  "SCHWERER",
+  "EXTREM",
+  "EXTREME",
+  "EXTREMEN",
+  "EXTREMER",
+  "EXTREMES",
+  "HEFTIGE",
+  "HEFTIGEM",
+  "HEFTIGER",
+  "HEFTIGES",
+  "ERGIEBIGE",
+  "ERGIEBIGEM",
+  "ERGIEBIGER",
+  "STARKE",
+  "STARKEM",
+  "STARKER",
+  "STARKES",
+  "STRENGER",
+  // Gebeugt nach "UNWETTER vor …" in Vorab-Warnungen
+  "SCHWEREM",
+  "SCHWEREN",
+  "EXTREMEM",
+  "HEFTIGEN",
+  "ERGIEBIGEN",
+  "STARKEN",
+  "STRENGE",
+  "STRENGEM",
+])
+
+/**
+ * DWD-Ereignis ohne Stärkewörter, Begleiterscheinungen als Liste:
+ * "SCHWERES GEWITTER mit ORKANBÖEN, HEFTIGEM STARKREGEN und HAGEL" → "GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL",
+ * Vorab-Warnungen ohne "UNWETTER vor": "UNWETTER vor STRENGEM FROST" → "FROST"
+ */
+export function shortEventName(event: string): string {
+  const words = eventName(event)
+    .replace(/^UNWETTER\s+vor\s+/, "")
+    .replace(/\s+(mit|und)\s+/g, ", ")
+    .split(/\s+/)
+    .filter((word) => !INTENSITY_WORDS.has(word))
+  const short = words.join(" ").replace(/\s+,/g, ",").replace(/^,\s*/, "").trim()
+  return short === "" ? event : short
+}
+
+/**
+ * "bis 18:00", "ab morgen 06:00", "bis 03.12. 06:00"; kurz: "bis Mi 06:00".
+ * null, wenn die Warnung schon läuft und kein Ende hat.
+ */
+function timeText(alert: Alert, now: number, style: "long" | "short"): string | null {
+  if (alert.onset > now) return `ab ${dayPrefix(alert.onset, now, style)}${formatClock(alert.onset)}`
+  if (alert.expires !== null) return `bis ${dayPrefix(alert.expires, now, style)}${formatClock(alert.expires)}`
+  return null
+}
+
+/** "ab 18:00" heute, sonst nur der Tag: "ab morgen", "bis Fr" */
+function compactTimeText(alert: Alert, now: number): string | null {
+  const [word, time] = alert.onset > now ? ["ab", alert.onset] : ["bis", alert.expires]
+  if (time === null) return null
+  const days = localDayNumber(time) - localDayNumber(now)
+  const when = days <= 0 ? formatClock(time) : days === 1 ? "morgen" : formatWeekdayShort(time)
+  return `${word} ${when}`
+}
+
+function withTime(event: string, time: string | null): string {
+  return time === null ? event : `${event} ${time}`
+}
+
+function dayPrefix(time: number, now: number, style: "long" | "short"): string {
   const days = localDayNumber(time) - localDayNumber(now)
   if (days <= 0) return ""
+  if (style === "short") return `${formatWeekdayShort(time)} `
   if (days === 1) return "morgen "
   return `${formatDayMonth(time)} `
 }

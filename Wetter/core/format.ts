@@ -26,6 +26,13 @@ export function formatDayMonth(time: number): string {
   return `${pad2(date.getDate())}.${pad2(date.getMonth() + 1)}.`
 }
 
+const WEEKDAYS_SHORT = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
+
+/** "Mi" */
+export function formatWeekdayShort(time: number): string {
+  return WEEKDAYS_SHORT[new Date(time).getDay()] ?? ""
+}
+
 /** Fortlaufende Nummer des Kalendertags. Unabhängig von Sommerzeitwechseln. */
 export function localDayNumber(time: number): number {
   const date = new Date(time)

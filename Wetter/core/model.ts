@@ -1,21 +1,28 @@
 /**
  * Baut aus den gespeicherten Daten, was das Widget zeigt. Läuft bei jedem
- * Durchlauf neu, deshalb stimmt „JETZT“ auch ohne neuen Abruf.
- * Reine Logik ohne Scripting-APIs.
+ * Durchlauf neu, deshalb stimmt „JETZT“ auch ohne neuen Abruf. Header,
+ * Warnung, Stunden, Tage und das nächste Sonnenereignis entstehen einmal;
+ * jedes Layout wählt daraus seinen Ausschnitt. Reine Logik ohne Scripting-APIs.
  */
 
-import { alertText, relevantAlerts, type Alert, type WarningLevel } from "./dwd"
+import { alertTexts, compactAlertTexts, relevantAlerts, type Alert, type WarningLevel } from "./dwd"
 import { formatClock, formatDataTime } from "./format"
 import { addDays, localDateString, weekday } from "./geo"
+import type { Layout } from "./layout"
 import type { Forecast, HourlyPoint } from "./meteoblue"
 import { dailyIconName, hourlyIconName, isDailyPictocode, isHourlyPictocode } from "./picto"
 import { METEOBLUE_PLAN, longestSlotGap } from "./planner"
 import { sunTimes } from "./sun"
 import { qualityLabel, qualityLevel, type QualityLevel, type SunEvent, type SunEventType } from "./sunsethue"
 
-/** Stunden-Spalten plus höchstens ein Sonnen-Slot */
+const HOUR = 3_600_000
+/** Mittleres Widget: Stunden-Spalten plus höchstens ein Sonnen-Slot, Tage */
 const SLOT_COUNT = 6
 const DAY_COUNT = 5
+/** Kleines Widget: Tage; Kurve über 12 Stunden, beschriftet alle 2 Stunden */
+const SMALL_DAY_COUNT = 3
+const CURVE_HOURS = 12
+const CURVE_LABEL_STEP = 2
 /** Ein gerade vergangenes Sonnenereignis bleibt so lange sichtbar (wie bisher) */
 const SUN_GRACE_MS = 10 * 60_000
 /**
@@ -23,7 +30,7 @@ const SUN_GRACE_MS = 10 * 60_000
  * Abruf-Zeitfenster wurde verpasst. Längste planmäßige Pause (17 → 6 Uhr,
  * 13 h) plus 3 h Puffer, weil iOS Widget-Durchläufe auch mal verschiebt.
  */
-const STALE_AFTER_MS = longestSlotGap(METEOBLUE_PLAN.slotHours) + 3 * 3_600_000
+const STALE_AFTER_MS = longestSlotGap(METEOBLUE_PLAN.slotHours) + 3 * HOUR
 const WEEKDAYS = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"]
 
 export interface HourSlot {
@@ -71,7 +78,8 @@ export interface DayColumn {
 }
 
 export interface WarningRow {
-  text: string
+  /** Fassungen vom ausführlichsten zum kürzesten; die Ansicht nimmt die erste, die passt */
+  texts: string[]
   level: WarningLevel
 }
 
@@ -93,23 +101,49 @@ export interface Header {
   status: DataStatus
   /** "Stand 12:01", "meteoblue-Key prüfen · Stand 24.11. 17:02"; ob veraltet, zeigt der rote Punkt */
   text: string
+  /** Für das kleine Widget: "12:01", "gestern 17:02", "Key prüfen" */
+  compactText: string
 }
 
-export interface WidgetModel {
-  slots: Slot[]
+/** Was alle Layouts zeigen */
+interface CommonModel {
+  header: Header
+  warning: WarningRow | null
   days: DayColumn[]
+  /** Ob die Tagesreihe eine Regenzeile braucht */
+  dayRainRow: boolean
+  /** Wann das Widget frühestens neu gezeichnet werden soll: Beginn der nächsten Stunde */
+  nextRefresh: number
+}
+
+/** Stunden oben, Tage unten: mittleres Widget (6 + 5) und kleines 3 + 3 */
+export interface GridModel extends CommonModel {
+  layout: "medium" | "small-grid"
+  slots: Slot[]
   /**
    * Ob die Stundenreihe ihre 4. Zeile braucht: bei Regen oder wenn ein
    * Sonnen-Slot da ist (dessen Bewertung steht in dieser Zeile).
    */
   hourRainRow: boolean
-  /** Ob die Tagesreihe eine Regenzeile braucht */
-  dayRainRow: boolean
-  header: Header
-  warning: WarningRow | null
-  /** Wann das Widget frühestens neu gezeichnet werden soll: Beginn der nächsten Stunde */
-  nextRefresh: number
 }
+
+/** Ein Punkt der Temperaturkurve, einer pro Stunde */
+export interface CurvePoint {
+  /** "JETZT" oder "17" an jeder zweiten Stunde, sonst null (Punkt nur für den Verlauf) */
+  label: string | null
+  temperature: number
+  /** mm, auf 0,1 gerundet */
+  rain: number
+}
+
+/** Kleines Widget mit Temperaturkurve der nächsten 12 Stunden, Tage unten */
+export interface CurveModel extends CommonModel {
+  layout: "small-curve"
+  /** Jetzt bis +12 h, jede Stunde */
+  points: CurvePoint[]
+}
+
+export type WidgetModel = GridModel | CurveModel
 
 export type ModelResult = { ok: true; model: WidgetModel } | { ok: false; reason: "no-data" | "outdated" }
 
@@ -127,57 +161,102 @@ export interface ModelInput {
   keyRejected: boolean
 }
 
-export function buildModel(input: ModelInput): ModelResult {
+export function buildModel(input: ModelInput, layout: Layout): ModelResult {
   const { now } = input
   if (input.forecast === null) return { ok: false, reason: "no-data" }
   const forecast = input.forecast.value
+  const { fetchedAt } = input.forecast
 
-  const nowIndex = forecast.hourly.findIndex((h) => h.time <= now && now < h.time + 3_600_000)
+  const nowIndex = forecast.hourly.findIndex((h) => h.time <= now && now < h.time + HOUR)
   if (nowIndex < 0) return { ok: false, reason: "outdated" }
   const hours = forecast.hourly.slice(nowIndex, nowIndex + SLOT_COUNT).filter((h) => isHourlyPictocode(h.pictocode))
-
-  const slots: Slot[] = hours.map((hour, i) => hourSlot(hour, i === 0))
   const sun = nextSunEvent(input, forecast)
-  const sunHour = sun === null ? undefined : sunSlotHour(sun.time, hours)
-  if (sun !== null && sunHour !== undefined) {
-    const at = hours.findIndex((h) => h.time > sun.time)
-    slots.splice(at < 0 ? slots.length : at, 0, sunSlot(sun, sunHour))
+  const warningAlert = relevantAlerts(input.alerts, now)[0]
+  // Das kleine Widget zeigt Warnungen ultrakurz ("GLATTEIS ab morgen")
+  const warningTexts = layout === "medium" ? alertTexts : compactAlertTexts
+
+  /** `headerSun`: Sonnenereignis für die Header-Mitte, wenn es nicht in der Zeitleiste steht */
+  const common = (dayCount: number, headerSun: SunEventTime | null): CommonModel => {
+    const days = dayColumns(forecast, input.sunEvents, now, dayCount)
+    return {
+      header: headerFor(input, fetchedAt, headerSun === null ? null : sunInfo(headerSun)),
+      warning: warningAlert === undefined ? null : { texts: warningTexts(warningAlert, now), level: warningAlert.level },
+      days,
+      dayRainRow: days.some((day) => day.rain !== null),
+      nextRefresh: startOfNextHour(now),
+    }
   }
 
-  const warningAlert = relevantAlerts(input.alerts, now)[0]
-  const warning = warningAlert === undefined ? null : { text: alertText(warningAlert, now), level: warningAlert.level }
-
-  const visibleSlots = slots.slice(0, SLOT_COUNT)
-  const days = dayColumns(forecast, input.sunEvents, now)
-  return {
-    ok: true,
-    model: {
-      slots: visibleSlots,
-      days,
-      hourRainRow: visibleSlots.some((slot) => slot.kind === "sun" || slot.rain !== null),
-      dayRainRow: days.some((day) => day.rain !== null),
+  switch (layout) {
+    case "medium": {
+      const slots: Slot[] = hours.map((hour, i) => hourSlot(hour, i === 0))
+      const sunHour = sun === null ? undefined : mediumSunHour(sun.time, hours)
+      if (sun !== null && sunHour !== undefined) {
+        const at = hours.findIndex((h) => h.time > sun.time)
+        slots.splice(at < 0 ? slots.length : at, 0, sunSlot(sun, sunHour))
+      }
+      const visible = slots.slice(0, SLOT_COUNT)
       // Steht das Sonnenereignis nicht als Slot in der Zeitleiste, zeigt es der Header
-      header: headerFor(input, input.forecast.fetchedAt, sun !== null && sunHour === undefined ? sunInfo(sun) : null),
-      warning,
-      nextRefresh: startOfNextHour(now),
-    },
+      const headerSun = sun !== null && sunHour === undefined ? sun : null
+      return { ok: true, model: { layout, slots: visible, hourRainRow: needsExtraRow(visible), ...common(DAY_COUNT, headerSun) } }
+    }
+    case "small-grid": {
+      const slots = smallGridSlots(hours, sun)
+      return { ok: true, model: { layout, slots, hourRainRow: needsExtraRow(slots), ...common(SMALL_DAY_COUNT, null) } }
+    }
+    case "small-curve": {
+      // Der Verlauf nutzt jede Stunde, auch ohne gültiges Icon
+      const points = forecast.hourly.slice(nowIndex, nowIndex + CURVE_HOURS + 1).map((hour, i) => ({
+        label: i % CURVE_LABEL_STEP !== 0 ? null : i === 0 ? "JETZT" : formatClock(hour.time).slice(0, 2),
+        temperature: roundTemperature(hour.temperature),
+        rain: Math.round(hour.precipitation * 10) / 10,
+      }))
+      return { ok: true, model: { layout, points, ...common(SMALL_DAY_COUNT, null) } }
+    }
   }
 }
 
 /** Alle Icons, die ein Modell braucht */
 export function modelIconNames(model: WidgetModel): string[] {
-  return [...model.slots.map((slot) => slot.icon), ...model.days.map((day) => day.icon)]
+  const days = model.days.map((day) => day.icon)
+  return model.layout === "small-curve" ? days : [...model.slots.map((slot) => slot.icon), ...days]
+}
+
+/**
+ * Klein 3 + 3: jetzt, +2 h und +4 h. Fällt ein Sonnenereignis vor die
+ * +4-h-Stunde, ersetzt es die mittlere Spalte (wie der Sonnen-Slot im
+ * mittleren Widget).
+ */
+function smallGridSlots(hours: HourlyPoint[], sun: SunEventTime | null): Slot[] {
+  const first = hours[0]
+  if (first === undefined) return []
+  const after = (offset: number) => hours.find((h) => h.time === first.time + offset * HOUR)
+  const plus2 = after(2)
+  const plus4 = after(4)
+  const middle: Slot | null =
+    sun !== null && sun.time < first.time + 4 * HOUR
+      ? sunSlot(sun, hours.find((h) => h.time <= sun.time && sun.time < h.time + HOUR) ?? first)
+      : plus2 === undefined
+        ? null
+        : hourSlot(plus2, false)
+  return [hourSlot(first, true), middle, plus4 === undefined ? null : hourSlot(plus4, false)].filter((slot): slot is Slot => slot !== null)
+}
+
+/** 4. Zeile bei Regen oder Sonnen-Slot (dessen Bewertung steht dort) */
+function needsExtraRow(slots: Slot[]): boolean {
+  return slots.some((slot) => slot.kind === "sun" || slot.rain !== null)
 }
 
 /** Ein abgelehnter Key wiegt schwerer als veraltete Daten, beides schwerer als ein einzelner Fehlschlag. */
 function headerFor(input: ModelInput, fetchedAt: number, sun: SunInfo | null): Header {
-  const stand = `Stand ${formatDataTime(fetchedAt, input.now)}`
-  const [status, text]: [DataStatus, string] = input.keyRejected
-    ? ["bad", `meteoblue-Key prüfen · ${stand}`]
+  const time = formatDataTime(fetchedAt, input.now)
+  const stand = `Stand ${time}`
+  const [status, text, compactText]: [DataStatus, string, string] = input.keyRejected
+    ? ["bad", `meteoblue-Key prüfen · ${stand}`, "Key prüfen"]
     : input.now - fetchedAt > STALE_AFTER_MS
-      ? ["bad", stand]
-      : [input.fetchFailed ? "warn" : "ok", stand]
-  return { place: input.place, locationFresh: input.locationFresh, sun, status, text }
+      ? ["bad", stand, time]
+      : [input.fetchFailed ? "warn" : "ok", stand, time]
+  return { place: input.place, locationFresh: input.locationFresh, sun, status, text, compactText }
 }
 
 function hourSlot(hour: HourlyPoint, isNow: boolean): HourSlot {
@@ -218,15 +297,16 @@ function nextSunEvent(input: ModelInput, forecast: Forecast): SunEventTime | nul
 }
 
 /**
- * Stunde, deren Wetter ein Sonnen-Slot zeigt; undefined, wenn das Ereignis
- * nicht in die Zeitleiste kommt. Der Slot verdrängt die letzte Stunde; damit
- * er selbst sichtbar bleibt, muss das Ereignis vor dem Ende der vorletzten
- * Stunde liegen. Ein gerade vergangenes Ereignis zeigt das Wetter der ersten Stunde.
+ * Mittleres Widget: Stunde, deren Wetter ein Sonnen-Slot zeigt; undefined,
+ * wenn das Ereignis nicht in die Zeitleiste kommt. Der Slot verdrängt die
+ * letzte Stunde; damit er selbst sichtbar bleibt, muss das Ereignis vor dem
+ * Ende der vorletzten Stunde liegen. Ein gerade vergangenes Ereignis zeigt
+ * das Wetter der ersten Stunde.
  */
-function sunSlotHour(time: number, hours: HourlyPoint[]): HourlyPoint | undefined {
+function mediumSunHour(time: number, hours: HourlyPoint[]): HourlyPoint | undefined {
   const lastVisible = hours[Math.min(hours.length, SLOT_COUNT - 1) - 1]
-  if (lastVisible === undefined || time >= lastVisible.time + 3_600_000) return undefined
-  return hours.find((h) => h.time <= time && time < h.time + 3_600_000) ?? hours[0]
+  if (lastVisible === undefined || time >= lastVisible.time + HOUR) return undefined
+  return hours.find((h) => h.time <= time && time < h.time + HOUR) ?? hours[0]
 }
 
 function sunInfo({ type, time, event }: SunEventTime): SunInfo {
@@ -244,9 +324,9 @@ function sunSlot(sun: SunEventTime, hour: HourlyPoint): SunSlot {
   }
 }
 
-function dayColumns(forecast: Forecast, sunEvents: SunEvent[], now: number): DayColumn[] {
+function dayColumns(forecast: Forecast, sunEvents: SunEvent[], now: number, count: number): DayColumn[] {
   const today = localDateString(now)
-  const days = forecast.daily.filter((d) => d.date >= today && isDailyPictocode(d.pictocode)).slice(0, DAY_COUNT)
+  const days = forecast.daily.filter((d) => d.date >= today && isDailyPictocode(d.pictocode)).slice(0, count)
   return days.map((day) => {
     const sunset = sunEvents.find((e) => e.type === "sunset" && e.date === day.date)
     return {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { alertText, alertsFromResponse, buildAlertsUrl, parseAlerts, relevantAlerts } from "../Wetter/core/dwd"
+import { alertTexts, alertsFromResponse, buildAlertsUrl, compactAlertTexts, parseAlerts, relevantAlerts, shortEventName, type Alert } from "../Wetter/core/dwd"
 import sample from "./fixtures/brightsky-alerts.sample.json"
 
 const alerts = parseAlerts(sample)
@@ -35,16 +35,89 @@ describe("relevantAlerts", () => {
   })
 })
 
-describe("alertText", () => {
+describe("alertTexts", () => {
   const [, orkan] = alerts
+  // Mittwoch, 25.11.2026, 15:00 in Berlin
+  const now = new Date(2026, 10, 25, 15).getTime()
+  const at = (day: number, hour: number) => new Date(2026, 10, day, hour).getTime()
 
-  it("nennt Beginn oder Ende", () => {
+  it("nennt Beginn oder Ende in der ausführlichen Fassung", () => {
     if (orkan === undefined) throw new Error("Fixture fehlt")
-    const before = orkan.onset - 3_600_000
-    const during = orkan.onset + 3_600_000
-    expect(alertText(orkan, before)).toMatch(/^ORKANBÖEN ab \d\d:\d\d$/)
-    expect(alertText(orkan, during)).toMatch(/^ORKANBÖEN bis \d\d:\d\d$/)
-    expect(alertText(orkan, orkan.onset - 30 * 3_600_000)).toMatch(/^ORKANBÖEN ab morgen \d\d:\d\d$/)
+    expect(alertTexts(orkan, orkan.onset - 3_600_000)[0]).toMatch(/^ORKANBÖEN ab \d\d:\d\d$/)
+    expect(alertTexts(orkan, orkan.onset + 3_600_000)[0]).toMatch(/^ORKANBÖEN bis \d\d:\d\d$/)
+    expect(alertTexts(orkan, orkan.onset - 30 * 3_600_000)[0]).toMatch(/^ORKANBÖEN ab morgen \d\d:\d\d$/)
+  })
+
+  it("kürzt lange Gewitterwarnungen schrittweise", () => {
+    const storm: Alert = {
+      level: 4,
+      event: "EXTREMES GEWITTER mit ORKANBÖEN, EXTREM HEFTIGEM STARKREGEN und HAGEL",
+      onset: at(25, 14),
+      expires: at(26, 6),
+    }
+    expect(alertTexts(storm, now)).toEqual([
+      "EXTREMES GEWITTER mit ORKANBÖEN, EXTREM HEFTIGEM STARKREGEN und HAGEL bis morgen 06:00",
+      "GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL bis morgen 06:00",
+      "GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL bis Do 06:00",
+      "GEWITTER bis Do 06:00",
+      "GEWITTER",
+    ])
+  })
+
+  it("lässt kurze Warnungen ohne doppelte Fassungen", () => {
+    const short: Alert = { level: 3, event: "ORKANBÖEN", onset: at(25, 14), expires: at(25, 18) }
+    expect(alertTexts(short, now)).toEqual(["ORKANBÖEN bis 18:00", "ORKANBÖEN"])
+    expect(alertTexts({ ...short, expires: null }, now)).toEqual(["ORKANBÖEN"])
+  })
+})
+
+describe("Vorab-Warnungen", () => {
+  const now = new Date(2026, 10, 25, 15).getTime()
+  const at = (day: number, hour: number) => new Date(2026, 10, day, hour).getTime()
+  const vorab: Alert = { level: 3, event: "VORABINFORMATION UNWETTER vor STRENGEM FROST", onset: at(26, 0), expires: at(26, 10) }
+
+  it("lassen „VORABINFORMATION“ weg", () => {
+    expect(alertTexts(vorab, now)[0]).toBe("UNWETTER vor STRENGEM FROST ab morgen 00:00")
+    expect(alertTexts(vorab, now).every((text) => !text.includes("VORABINFORMATION"))).toBe(true)
+  })
+
+  it("kürzen auf das Ereignis selbst", () => {
+    expect(shortEventName("VORABINFORMATION UNWETTER vor HEFTIGEM STARKREGEN")).toBe("STARKREGEN")
+    expect(compactAlertTexts(vorab, now)).toEqual(["FROST ab morgen", "FROST"])
+  })
+})
+
+describe("compactAlertTexts", () => {
+  const now = new Date(2026, 10, 25, 15).getTime()
+  const at = (day: number, hour: number) => new Date(2026, 10, day, hour).getTime()
+
+  it("nennt nur grob wann: heute mit Uhrzeit, sonst den Tag", () => {
+    const glatteis: Alert = { level: 3, event: "GLATTEIS", onset: at(26, 6), expires: at(26, 11) }
+    expect(compactAlertTexts(glatteis, now)).toEqual(["GLATTEIS ab morgen", "GLATTEIS"])
+    expect(compactAlertTexts({ ...glatteis, onset: at(25, 14), expires: at(25, 18) }, now)[0]).toBe("GLATTEIS bis 18:00")
+    expect(compactAlertTexts({ ...glatteis, onset: at(27, 6), expires: at(27, 11) }, now)[0]).toBe("GLATTEIS ab Fr")
+    expect(compactAlertTexts({ ...glatteis, onset: at(25, 14), expires: null }, now)).toEqual(["GLATTEIS"])
+  })
+
+  it("nimmt bei langen Warnungen nur das Hauptereignis", () => {
+    const storm: Alert = { level: 4, event: "EXTREMES GEWITTER mit ORKANBÖEN, EXTREM HEFTIGEM STARKREGEN und HAGEL", onset: at(25, 14), expires: at(26, 6) }
+    expect(compactAlertTexts(storm, now)[0]).toBe("GEWITTER bis morgen")
+  })
+})
+
+describe("shortEventName", () => {
+  it("lässt Stärkewörter weg und macht aus „mit“ und „und“ eine Aufzählung", () => {
+    expect(shortEventName("SCHWERES GEWITTER mit ORKANBÖEN, HEFTIGEM STARKREGEN und HAGEL")).toBe("GEWITTER, ORKANBÖEN, STARKREGEN, HAGEL")
+    expect(shortEventName("SCHWERES GEWITTER mit EXTREM HEFTIGEM STARKREGEN und HAGEL")).toBe("GEWITTER, STARKREGEN, HAGEL")
+    expect(shortEventName("EXTREM STARKER SCHNEEFALL und SCHNEEVERWEHUNG")).toBe("SCHNEEFALL, SCHNEEVERWEHUNG")
+    expect(shortEventName("EXTREM ERGIEBIGER DAUERREGEN")).toBe("DAUERREGEN")
+    expect(shortEventName("STRENGER FROST")).toBe("FROST")
+  })
+
+  it("lässt Namen ohne Stärkewort und unbekannte Texte stehen", () => {
+    expect(shortEventName("ORKANARTIGE BÖEN")).toBe("ORKANARTIGE BÖEN")
+    expect(shortEventName("GLATTEIS")).toBe("GLATTEIS")
+    expect(shortEventName("EXTREM")).toBe("EXTREM")
   })
 })
 
