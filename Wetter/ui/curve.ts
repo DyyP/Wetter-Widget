@@ -80,3 +80,37 @@ export function monotoneSegments(points: readonly Point[]): CubicSegment[] {
     }
   })
 }
+
+export interface ValueLabel {
+  x: number
+  y: number
+  value: number
+}
+
+/**
+ * Ein Wert pro gleichbleibender Strecke, in deren Mitte: 8, 8, 8 → eine 8
+ * über der mittleren Stunde. Stehen zwei Werte enger als `minGap`, bleibt der
+ * wichtigere: zuerst jetzt, dann Höchst- und Tiefstwert, dann längere Strecken.
+ */
+export function valueLabels(values: readonly number[], points: readonly Point[], minGap: number): ValueLabel[] {
+  const runs: { value: number; start: number; end: number }[] = []
+  values.forEach((value, i) => {
+    const last = runs[runs.length - 1]
+    if (last !== undefined && last.value === value) last.end = i
+    else runs.push({ value, start: i, end: i })
+  })
+  const max = Math.max(...values)
+  const min = Math.min(...values)
+  const candidates = runs.flatMap((run, order) => {
+    const first = points[run.start]
+    const last = points[run.end]
+    if (first === undefined || last === undefined) return []
+    const rank = order === 0 ? 0 : run.value === max || run.value === min ? 1 : 2
+    return [{ label: { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2, value: run.value }, rank, length: run.end - run.start }]
+  })
+  const kept: ValueLabel[] = []
+  for (const { label } of candidates.sort((a, b) => a.rank - b.rank || b.length - a.length)) {
+    if (kept.every((other) => Math.abs(other.x - label.x) >= minGap)) kept.push(label)
+  }
+  return kept.sort((a, b) => a.x - b.x)
+}

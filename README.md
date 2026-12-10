@@ -16,6 +16,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 | M8 | Warnzeile: Text hat Vorrang vor dem Strich, lange Warnungen in passender Kurzfassung | erledigt (1.4.0) |
 | M9 | Kleines Widget: 3 + 3 und Temperaturkurve, Layout per App-Einstellung oder Parameter | erledigt (1.5.0) |
 | M10 | Kurve über 12 Stunden, Warnungen im kleinen Widget ultrakurz, ohne „VORABINFORMATION“ | erledigt (1.6.0) |
+| M11 | Kurve als Standard im kleinen Widget, Werte einmal pro Änderung | erledigt (1.7.0) |
 
 ## Was das mittlere Widget zeigt
 
@@ -35,13 +36,13 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 
 ## Das kleine Widget
 
-Zwei Layouts mit denselben Daten, Farben und Icons wie das mittlere Widget:
+Zwei Layouts mit denselben Daten, Farben und Icons wie das mittlere Widget. Standard ist die Kurve.
 
 - **3 + 3:** oben jetzt, +2 h und +4 h, unten HEUTE und die nächsten zwei Tage. Fällt ein Sonnenauf- oder -untergang vor die +4-h-Stunde, ersetzt er die +2-h-Spalte. Der Strich hat oben und unten 7 pt Abstand; die Icons bekommen den übrigen Platz, höchstens 36/32 pt.
-- **Kurve:** Temperatur der nächsten 12 Stunden als weiche Kurve mit Fläche. Kurve und Regenband nutzen jede Stunde, beschriftet (Wert und Uhrzeit) ist jede zweite. Das Regenband ist immer sichtbar, die Balkenhöhe folgt der Regenmenge. Unten die drei Tage. Die Kurve schießt zwischen zwei Werten nie über sie hinaus.
+- **Kurve:** Temperatur der nächsten 12 Stunden als weiche Kurve mit Fläche. Kurve und Regenband nutzen jede Stunde, die Uhrzeit steht an jeder zweiten. Jeder Wert steht einmal pro Änderung in der Mitte seiner Strecke: Bei drei Stunden mit 8° steht eine 8 über der mittleren. Ändert sich die Temperatur stündlich, bleiben die Werte mit genug Abstand stehen, zuerst jetzt sowie Höchst- und Tiefstwert. Das Regenband ist immer sichtbar, die Balkenhöhe folgt der Regenmenge. Unten die drei Tage. Die Kurve schießt zwischen zwei Werten nie über sie hinaus.
 - **Warnungen:** ultrakurz, nur Hauptereignis und grob wann: „GLATTEIS ab morgen“, „ORKANBÖEN bis 18:00“, „STARKREGEN ab Fr“.
 - **Header:** Ort und Farbpunkt wie im mittleren Widget, als Datenstand nur die Uhrzeit („12:01“, „gestern 17:02“) bzw. „Key prüfen“.
-- **Welches Layout:** Im Script unter **Kleines Widget: Layout** den Standard für alle kleinen Widgets wählen. Ein einzelnes Widget kann ihn im Parameter-Feld überschreiben: `kurve` oder `raster`; leer heißt Standard. So passen auch beide nebeneinander.
+- **Welches Layout:** Ohne Einstellung zeigen kleine Widgets die Kurve. Im Script unter **Kleines Widget: Layout** lässt sich der Standard für alle kleinen Widgets ändern. Ein einzelnes Widget kann ihn im Parameter-Feld überschreiben: `kurve` oder `raster`; leer heißt Standard. So passen auch beide nebeneinander.
 - Alle Widgets teilen einen Abruf: Das zuerst laufende holt die Daten, die anderen lesen den Speicher.
 
 ## Wie es aktuell bleibt

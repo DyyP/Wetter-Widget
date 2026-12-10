@@ -98,6 +98,8 @@ export const theme = {
     curveDayIcon: 26,
     /** Kurve: Abstand des ersten und letzten Punkts zum Rand, damit „JETZT“ und der letzte Wert Platz haben */
     curveInset: 10,
+    /** Kurve: Mindestabstand zweier Werte, damit sie sich nicht berühren („-10°“ ist etwa 17 pt breit) */
+    curveLabelGap: 19,
     /** Kurve: Band für die Werte über den Punkten, Regenband, Stundenbeschriftung */
     curveValueBand: 11,
     curveRainBand: 9,

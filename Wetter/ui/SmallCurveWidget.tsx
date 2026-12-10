@@ -2,7 +2,7 @@
 
 import { Path2D, PathShape, Spacer, Text, ZStack, type AppIntent } from "scripting"
 import type { CurveModel, CurvePoint } from "../core/model"
-import { curvePoints, monotoneSegments, type Point } from "./curve"
+import { curvePoints, monotoneSegments, valueLabels, type Point } from "./curve"
 import { DayRow, Divider, HeaderRow, WidgetFrame, type Icons } from "./parts"
 import { curveFrameFor, smallDividerPadding, theme, type CurveFrame } from "./theme"
 
@@ -32,17 +32,18 @@ export function SmallCurveWidget(props: { model: CurveModel; icons: Icons; size:
 }
 
 /**
- * Von oben nach unten: Werte über den Punkten, Kurve mit Fläche, Regenband,
- * Stunden. Kurve und Regenband nutzen jede Stunde, beschriftet ist jede
- * zweite. Alles in einem Koordinatensystem, damit Werte und Punkte genau
- * übereinanderliegen.
+ * Von oben nach unten: Werte über der Kurve, Kurve mit Fläche, Regenband,
+ * Stunden. Kurve und Regenband nutzen jede Stunde. Uhrzeiten stehen an jeder
+ * zweiten Stunde, Werte einmal pro Änderung in der Mitte ihrer Strecke. Alles
+ * in einem Koordinatensystem, damit Werte und Punkte genau übereinanderliegen.
  */
 function CurveChart(props: { points: CurvePoint[]; frame: CurveFrame; paddingBottom: number }) {
   const { points, frame } = props
   const plotTop = small.curveValueBand
   const plotBottom = plotTop + frame.plotHeight
+  const temperatures = points.map((p) => p.temperature)
   const xy = curvePoints(
-    points.map((p) => p.temperature),
+    temperatures,
     frame.rowWidth,
     small.curveInset,
     plotTop,
@@ -65,7 +66,7 @@ function CurveChart(props: { points: CurvePoint[]; frame: CurveFrame; paddingBot
   area.closeSubpath()
 
   const { wet, dry } = rainBars(points, xy, plotBottom)
-  const labeled = points.flatMap((p, i) => (p.label === null || xy[i] === undefined ? [] : [{ label: p.label, temperature: p.temperature, at: xy[i], index: i }]))
+  const hours = points.flatMap((p, i) => (p.label === null || xy[i] === undefined ? [] : [{ label: p.label, x: xy[i].x, index: i }]))
   return (
     <ZStack frame={{ width: frame.rowWidth, height: frame.height }} padding={{ bottom: props.paddingBottom }}>
       <PathShape
@@ -82,14 +83,14 @@ function CurveChart(props: { points: CurvePoint[]; frame: CurveFrame; paddingBot
       <PathShape path={line} stroke={{ shapeStyle: colors.temperatureMax, strokeStyle: { lineWidth: 2, lineCap: "round", lineJoin: "round" } }} />
       <PathShape path={dry} fill={colors.rainFaint} />
       <PathShape path={wet} fill={colors.rain} />
-      {labeled.map((p) => (
-        <Text position={labelAbove(p.at)} font={fonts.curveValue} fontWeight="bold" foregroundStyle={colors.text}>
-          {`${p.temperature}°`}
+      {valueLabels(temperatures, xy, small.curveLabelGap).map((label) => (
+        <Text position={labelAbove(label)} font={fonts.curveValue} fontWeight="bold" foregroundStyle={colors.text}>
+          {`${label.value}°`}
         </Text>
       ))}
-      {labeled.map((p) => (
+      {hours.map((p) => (
         <Text
-          position={{ x: p.at.x, y: frame.height - small.curveHourBand / 2 }}
+          position={{ x: p.x, y: frame.height - small.curveHourBand / 2 }}
           font={fonts.curveHour}
           fontWeight="semibold"
           foregroundStyle={p.index === 0 ? colors.text : colors.textDim}

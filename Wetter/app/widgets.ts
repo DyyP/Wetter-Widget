@@ -8,8 +8,8 @@ import type { SmallLayout } from "../core/layout"
 import { loadSettings, saveSettings } from "../platform/settings"
 
 const SMALL_LAYOUTS: { layout: SmallLayout; label: string; parameter: string }[] = [
+  { layout: "curve", label: "Kurve (12 Stunden)", parameter: "kurve" },
   { layout: "grid", label: "3 + 3 (Stunden und Tage)", parameter: "raster" },
-  { layout: "curve", label: "Kurve (6 Stunden)", parameter: "kurve" },
 ]
 
 export async function previewWidget(): Promise<void> {
