@@ -9,11 +9,13 @@ export interface Settings {
 }
 
 const FILE = `${sharedDirectory}/settings.json`
-const DEFAULTS: Settings = { smallLayout: "grid" }
+/** Ohne Einstellung zeigt das kleine Widget die Kurve */
+const DEFAULTS: Settings = { smallLayout: "curve" }
 
 export async function loadSettings(): Promise<Settings> {
   const stored = await readJson<Partial<Settings>>(FILE)
-  return { smallLayout: stored?.smallLayout === "curve" ? "curve" : DEFAULTS.smallLayout }
+  const smallLayout = stored?.smallLayout === "grid" || stored?.smallLayout === "curve" ? stored.smallLayout : DEFAULTS.smallLayout
+  return { smallLayout }
 }
 
 export const saveSettings = (settings: Settings) => writeJson(FILE, settings)

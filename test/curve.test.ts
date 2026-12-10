@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { curvePoints, monotoneSegments } from "../Wetter/ui/curve"
+import { curvePoints, monotoneSegments, valueLabels } from "../Wetter/ui/curve"
 
 describe("curvePoints", () => {
   it("verteilt die Punkte vom linken bis zum rechten Einzug, hoch oben und tief unten", () => {
@@ -44,5 +44,34 @@ describe("monotoneSegments", () => {
 
   it("braucht mindestens zwei Punkte", () => {
     expect(monotoneSegments([{ x: 0, y: 0 }])).toEqual([])
+  })
+})
+
+describe("valueLabels", () => {
+  /** 13 Stunden auf 146 pt Breite wie im kleinen Widget: 10,5 pt pro Stunde */
+  const labels = (values: number[], gap = 19) => valueLabels(values, curvePoints(values, 146, 10, 11, 37), gap)
+
+  it("zeigt einen Wert pro gleichbleibender Strecke, in deren Mitte", () => {
+    const values = [8, 8, 8, 8, 8, 8, 6, 6, 6, 6, 6, 6, 6]
+    const points = curvePoints(values, 146, 10, 11, 37)
+    const result = labels(values)
+    expect(result.map((l) => l.value)).toEqual([8, 6])
+    // Strecke 0–5: Mitte zwischen Stunde 2 und 3; Strecke 6–12: Stunde 9
+    expect(result[0]!.x).toBeCloseTo((points[0]!.x + points[5]!.x) / 2)
+    expect(result[1]!.x).toBeCloseTo(points[9]!.x)
+  })
+
+  it("lässt bei stündlichen Änderungen nur Werte mit genug Abstand stehen", () => {
+    const result = labels([5, 6, 7, 8, 9, 10, 11, 10, 9, 8, 7, 6, 5])
+    for (let i = 1; i < result.length; i++) expect(result[i]!.x - result[i - 1]!.x).toBeGreaterThanOrEqual(19)
+    // Jetzt und der Höchstwert bleiben immer
+    expect(result[0]!.value).toBe(5)
+    expect(result.map((l) => l.value)).toContain(11)
+  })
+
+  it("zeigt bei durchgehend gleicher Temperatur genau einen Wert in der Mitte", () => {
+    const result = labels(Array.from({ length: 13 }, () => 3))
+    expect(result).toHaveLength(1)
+    expect(result[0]!.x).toBeCloseTo(73)
   })
 })
