@@ -241,6 +241,30 @@ describe("ohne brauchbare Daten", () => {
   })
 })
 
+describe("Unbekannte und neue Wetter-Codes", () => {
+  it("zeigt Tage mit den Codes 20–25 samt Icon", () => {
+    const f = forecast()
+    f.daily = f.daily.map((d, i) => (i === 1 ? { ...d, pictocode: 20 } : i === 2 ? { ...d, pictocode: 25 } : d))
+    const m = model({ forecast: fetched(local(25, 12, 5), f) })
+    expect(m.days.map((d) => d.label)).toEqual(["HEUTE", "DO", "FR", "SA", "SO"])
+    expect(m.days[1]?.icon).toBe("20_iday.svg")
+    expect(m.days[2]?.icon).toBe("25_iday.svg")
+  })
+
+  it("lässt bei unbekanntem Code nur das Icon weg, nicht die Stunde oder den Tag", () => {
+    const f = forecast()
+    f.daily = f.daily.map((d, i) => (i === 1 ? { ...d, pictocode: 99 } : d))
+    f.hourly = f.hourly.map((h) => (h.time === local(25, 16) ? { ...h, pictocode: 99 } : h))
+    const m = model({ forecast: fetched(local(25, 12, 5), f) })
+    expect(m.days.map((d) => d.label)).toEqual(["HEUTE", "DO", "FR", "SA", "SO"])
+    expect(m.days[1]?.icon).toBeNull()
+    const hours = m.slots.filter((s) => s.kind === "hour")
+    expect(hours.map((s) => s.label)).toEqual(["JETZT", "16:00", "17:00", "18:00", "19:00"])
+    expect(hours[1]?.icon).toBeNull()
+    expect(modelIconNames(m)).not.toContain(null)
+  })
+})
+
 describe("Kleines Widget: 3 + 3", () => {
   it("zeigt jetzt, +2 h und +4 h und drei Tage", () => {
     // 21:05: kein Sonnenereignis in den nächsten 4 Stunden
