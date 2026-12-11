@@ -38,8 +38,8 @@ export interface HourSlot {
   /** "JETZT" oder "15:00" */
   label: string
   isNow: boolean
-  /** Dateiname des meteoblue-Icons */
-  icon: string
+  /** Dateiname des meteoblue-Icons; null bei einem unbekannten Code (die Stunde bleibt trotzdem stehen) */
+  icon: string | null
   temperature: number
   feltTemperature: number
   /** "0.4" oder null bei 0 mm */
@@ -58,8 +58,8 @@ export interface SunInfo {
 
 export interface SunSlot extends SunInfo {
   kind: "sun"
-  /** Wetter der Stunde des Ereignisses, immer als Tag-Variante */
-  icon: string
+  /** Wetter der Stunde des Ereignisses, immer als Tag-Variante; null bei unbekanntem Code */
+  icon: string | null
   qualityLabel: string | null
 }
 
@@ -68,7 +68,8 @@ export type Slot = HourSlot | SunSlot
 export interface DayColumn {
   /** "HEUTE", "MO", … */
   label: string
-  icon: string
+  /** null bei einem unbekannten Code (der Tag bleibt trotzdem stehen) */
+  icon: string | null
   max: number
   min: number
   /** "1.2mm" oder null bei 0 mm */
@@ -169,7 +170,7 @@ export function buildModel(input: ModelInput, layout: Layout): ModelResult {
 
   const nowIndex = forecast.hourly.findIndex((h) => h.time <= now && now < h.time + HOUR)
   if (nowIndex < 0) return { ok: false, reason: "outdated" }
-  const hours = forecast.hourly.slice(nowIndex, nowIndex + SLOT_COUNT).filter((h) => isHourlyPictocode(h.pictocode))
+  const hours = forecast.hourly.slice(nowIndex, nowIndex + SLOT_COUNT)
   const sun = nextSunEvent(input, forecast)
   const warningAlert = relevantAlerts(input.alerts, now)[0]
   // Das kleine Widget zeigt Warnungen ultrakurz ("GLATTEIS ab morgen")
@@ -219,7 +220,8 @@ export function buildModel(input: ModelInput, layout: Layout): ModelResult {
 /** Alle Icons, die ein Modell braucht */
 export function modelIconNames(model: WidgetModel): string[] {
   const days = model.days.map((day) => day.icon)
-  return model.layout === "small-curve" ? days : [...model.slots.map((slot) => slot.icon), ...days]
+  const icons = model.layout === "small-curve" ? days : [...model.slots.map((slot) => slot.icon), ...days]
+  return icons.filter((icon): icon is string => icon !== null)
 }
 
 /**
@@ -264,7 +266,7 @@ function hourSlot(hour: HourlyPoint, isNow: boolean): HourSlot {
     kind: "hour",
     label: isNow ? "JETZT" : `${formatClock(hour.time).slice(0, 2)}:00`,
     isNow,
-    icon: hourlyIconName(hour.pictocode, hour.isDaylight),
+    icon: isHourlyPictocode(hour.pictocode) ? hourlyIconName(hour.pictocode, hour.isDaylight) : null,
     temperature: roundTemperature(hour.temperature),
     feltTemperature: roundTemperature(hour.feltTemperature),
     rain: formatRain(hour.precipitation),
@@ -319,19 +321,20 @@ function sunSlot(sun: SunEventTime, hour: HourlyPoint): SunSlot {
   return {
     ...info,
     kind: "sun",
-    icon: hourlyIconName(hour.pictocode, true),
+    icon: isHourlyPictocode(hour.pictocode) ? hourlyIconName(hour.pictocode, true) : null,
     qualityLabel: info.quality === null ? null : qualityLabel(info.quality, sun.event?.qualityText ?? null),
   }
 }
 
 function dayColumns(forecast: Forecast, sunEvents: SunEvent[], now: number, count: number): DayColumn[] {
   const today = localDateString(now)
-  const days = forecast.daily.filter((d) => d.date >= today && isDailyPictocode(d.pictocode)).slice(0, count)
+  // Tage nie wegen eines unbekannten Codes auslassen: sonst rutscht die ganze Reihe
+  const days = forecast.daily.filter((d) => d.date >= today).slice(0, count)
   return days.map((day) => {
     const sunset = sunEvents.find((e) => e.type === "sunset" && e.date === day.date)
     return {
       label: day.date === today ? "HEUTE" : (WEEKDAYS[weekday(day.date)] ?? ""),
-      icon: dailyIconName(day.pictocode),
+      icon: isDailyPictocode(day.pictocode) ? dailyIconName(day.pictocode) : null,
       max: roundTemperature(day.temperatureMax),
       min: roundTemperature(day.temperatureMin),
       rain: formatRain(day.precipitation, "mm"),

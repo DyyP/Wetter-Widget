@@ -148,9 +148,10 @@ export function MessageWidget(props: { title: string; message: string; compact?:
   )
 }
 
-export function PictoIcon(props: { name: string; width: number; icons: Icons }) {
+/** meteoblue-Icon; ohne Icon (unbekannter Code oder noch nicht gezeichnet) bleibt der Platz frei */
+export function PictoIcon(props: { name: string | null; width: number; icons: Icons }) {
   const height = Math.round(props.width * PICTO_ASPECT * 10) / 10
-  const path = props.icons.get(props.name)
+  const path = props.name === null ? undefined : props.icons.get(props.name)
   if (path === undefined) return <VStack frame={{ width: props.width, height }} />
   return <Image filePath={path} resizable frame={{ width: props.width, height }} />
 }

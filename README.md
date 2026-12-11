@@ -17,6 +17,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 | M9 | Kleines Widget: 3 + 3 und Temperaturkurve, Layout per App-Einstellung oder Parameter | erledigt (1.5.0) |
 | M10 | Kurve über 12 Stunden, Warnungen im kleinen Widget ultrakurz, ohne „VORABINFORMATION“ | erledigt (1.6.0) |
 | M11 | Kurve als Standard im kleinen Widget, Werte einmal pro Änderung | erledigt (1.7.0) |
+| M12 | Tages-Codes 20–25 (z. B. Gewitterlagen) statt verschwundener Tage, unbekannte Codes ohne Lücke | erledigt (1.7.1) |
 
 ## Was das mittlere Widget zeigt
 
@@ -70,7 +71,7 @@ Zwei Layouts mit denselben Daten, Farben und Icons wie das mittlere Widget. Stan
    Automatische Updates einschalten.
 3. Script `Wetter` starten:
    - **API-Keys einrichten:** meteoblue- und Sunsethue-Key. Sie liegen nur im Schlüsselbund dieses iPhones.
-   - **Jetzt aktualisieren:** holt einmal alle Daten, merkt sich den Standort und rendert die 87 meteoblue-Icons als scharfe Bilder. Danach arbeitet das Widget selbstständig.
+   - **Jetzt aktualisieren:** holt einmal alle Daten, merkt sich den Standort und rendert die 93 meteoblue-Icons als scharfe Bilder. Nach einem Update mit neuen Icons einmal wiederholen. Danach arbeitet das Widget selbstständig.
 4. **Widget hinzufügen:** Home-Bildschirm lange drücken → `+` → Scripting → mittleres oder kleines Widget → *Widget bearbeiten* → Script `Wetter`. „Remote Updates“ aus, „When Interacting“ auf „Nichts tun“ (dann aktualisiert Antippen das Widget). Parameter beim mittleren Widget leer lassen; beim kleinen leer (Standard aus der App), `kurve` oder `raster`.
 5. **Standort für Widgets erlauben:** iOS-Einstellungen → Datenschutz & Sicherheit → Ortungsdienste → Scripting → *Beim Verwenden der App oder Widgets*.
 
@@ -119,7 +120,7 @@ types/scripting.d.ts    Typen der genutzten Scripting-APIs
 - **Kein Standort im Repo.** Testdaten nutzen öffentliche Orte (Berlin).
 - **`core/` bleibt rein:** keine Scripting-APIs, damit alles in Node testbar ist.
 - **Im Widget keine SVGs:** Das Umrechnen sprengt das Speicherlimit des Widgets. SVGs rendert nur die App zu PNGs.
-- **SVGs vor dem Rendern auflösen:** Scripting vererbt keine Stile über `<use>`, die meteoblue-Wolken würden schwarz. `core/svg.ts` macht daraus reine Pfade; im Browser pixelgleich mit dem Original (alle 87 Icons geprüft).
+- **SVGs vor dem Rendern auflösen:** Scripting vererbt keine Stile über `<use>`, die meteoblue-Wolken würden schwarz. `core/svg.ts` macht daraus reine Pfade; im Browser pixelgleich mit dem Original (alle 93 Icons geprüft, 12/2026).
 - **Typen nur für Genutztes:** `types/scripting.d.ts` enthält nur, was der Code verwendet. Die offiziellen Typen schreibt `npx scripting-cli start` nach `dts/`.
 
 ### Branches

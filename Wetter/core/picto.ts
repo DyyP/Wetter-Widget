@@ -2,9 +2,10 @@
  * Offizielle meteoblue-Pictogramme. Sie gehören meteoblue und werden zur
  * Laufzeit von static.meteoblue.com geladen, nie im Repo gespeichert.
  *
- * Dateinamen laut meteoblue-Website (geprüft 11/2026):
- * - stündlich, Codes 1–35: `07_day.svg`, `07_night.svg`
- * - täglich, Codes 1–17:   `07_iday.svg`
+ * Codes laut meteoblue-API-Referenz, Dateinamen laut meteoblue-Website
+ * (geprüft 12/2026):
+ * - stündlich, Codes 1–35:          `07_day.svg`, `07_night.svg`
+ * - täglich, Codes 1–17 und 20–25:  `07_iday.svg` (20 „Mostly cloudy“, 21–25 Gewitterlagen)
  */
 
 import { pad2 } from "./format"
@@ -15,14 +16,18 @@ const PICTO_BASE_URL = "https://static.meteoblue.com/assets/images/picto"
 export const PICTO_ASPECT = 420 / 480
 
 const HOURLY_CODES = 35
-const DAILY_CODES = 17
+/** 18 und 19 gibt es als Grafik, aber nicht in der API */
+const DAILY_CODES: readonly number[] = [
+  ...Array.from({ length: 17 }, (_, i) => i + 1),
+  ...Array.from({ length: 6 }, (_, i) => i + 20),
+]
 
 export function isHourlyPictocode(code: number): boolean {
   return Number.isInteger(code) && code >= 1 && code <= HOURLY_CODES
 }
 
 export function isDailyPictocode(code: number): boolean {
-  return Number.isInteger(code) && code >= 1 && code <= DAILY_CODES
+  return DAILY_CODES.includes(code)
 }
 
 /** "07_night.svg" */
@@ -37,11 +42,11 @@ export function dailyIconName(code: number): string {
   return `${pad2(code)}_iday.svg`
 }
 
-/** Alle Icons, die das Widget brauchen kann (87 Stück) */
+/** Alle Icons, die das Widget brauchen kann (93 Stück) */
 export function allIconNames(): string[] {
   const names: string[] = []
   for (let code = 1; code <= HOURLY_CODES; code++) names.push(hourlyIconName(code, true), hourlyIconName(code, false))
-  for (let code = 1; code <= DAILY_CODES; code++) names.push(dailyIconName(code))
+  for (const code of DAILY_CODES) names.push(dailyIconName(code))
   return names
 }
 
