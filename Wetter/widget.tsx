@@ -7,7 +7,7 @@ import { Widget } from "scripting"
 import { RefreshIntent } from "./app_intents"
 import { resolveLayout } from "./core/layout"
 import { buildModel, modelIconNames } from "./core/model"
-import { meteoblueKeyRejected } from "./core/planner"
+import { fetchTrouble, meteoblueKeyRejected } from "./core/planner"
 import { refresh } from "./data/refresh"
 import { loadData, loadPlanner, saveWidgetRun, type PlannerStore, type StoredData } from "./platform/cache"
 import { renderedIcons } from "./platform/icons"
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
     alerts: data.alerts?.value ?? [],
     place: planner.place.name,
     locationFresh: state.locationFresh,
-    fetchFailed: [planner.meteoblue, planner.sunsethue, planner.warnings].some((source) => source.lastError !== null),
+    fetchTrouble: fetchTrouble(planner, now),
     keyRejected,
   }, layout)
   if (!result.ok) {
