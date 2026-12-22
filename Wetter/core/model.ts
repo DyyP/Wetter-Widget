@@ -86,8 +86,8 @@ export interface WarningRow {
 
 /**
  * Zustand der Daten als Farbpunkt im Header:
- * - "ok": alles nach Plan
- * - "warn": ein Abruf ist zuletzt gescheitert, die Wetterdaten sind aber noch frisch
+ * - "ok": alles nach Plan, höchstens ein kurzer Aussetzer von Sunsethue oder DWD
+ * - "warn": eine Quelle fällt aus (siehe `fetchTrouble`), die Wetterdaten sind aber noch frisch
  * - "bad": Wetterdaten veraltet oder meteoblue lehnt den Key ab
  */
 export type DataStatus = "ok" | "warn" | "bad"
@@ -156,8 +156,8 @@ export interface ModelInput {
   alerts: Alert[]
   place: string | null
   locationFresh: boolean
-  /** Der letzte Versuch mindestens einer Quelle (meteoblue, Sunsethue, DWD) ist gescheitert */
-  fetchFailed: boolean
+  /** Eine Quelle (meteoblue, Sunsethue, DWD) fällt aus, siehe `fetchTrouble` im Planer */
+  fetchTrouble: boolean
   /** meteoblue hat den Key beim letzten Versuch abgelehnt */
   keyRejected: boolean
 }
@@ -257,7 +257,7 @@ function headerFor(input: ModelInput, fetchedAt: number, sun: SunInfo | null): H
     ? ["bad", `meteoblue-Key prüfen · ${stand}`, "Key prüfen"]
     : input.now - fetchedAt > STALE_AFTER_MS
       ? ["bad", stand, time]
-      : [input.fetchFailed ? "warn" : "ok", stand, time]
+      : [input.fetchTrouble ? "warn" : "ok", stand, time]
   return { place: input.place, locationFresh: input.locationFresh, sun, status, text, compactText }
 }
 

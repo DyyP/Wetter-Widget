@@ -55,7 +55,7 @@ const base: ModelInput = {
   alerts: [],
   place: "Berlin",
   locationFresh: true,
-  fetchFailed: false,
+  fetchTrouble: false,
   keyRejected: false,
 }
 
@@ -193,8 +193,8 @@ describe("Header", () => {
     expect(model({ place: null, locationFresh: false }).header).toMatchObject({ place: null, locationFresh: false })
   })
 
-  it("wird gelb, wenn ein Abruf scheiterte, die Wetterdaten aber frisch sind", () => {
-    expect(model({ fetchFailed: true }).header).toMatchObject({ status: "warn", text: "Stand 12:05" })
+  it("wird gelb, wenn eine Quelle ausfällt, die Wetterdaten aber frisch sind", () => {
+    expect(model({ fetchTrouble: true }).header).toMatchObject({ status: "warn", text: "Stand 12:05" })
   })
 
   it("wird erst rot, wenn ein Zeitfenster verpasst wurde", () => {
@@ -203,14 +203,14 @@ describe("Header", () => {
       status: "ok",
       text: "Stand gestern 17:02",
     })
-    expect(model({ now: local(26, 9, 30), forecast: fetched(local(25, 17, 2)), fetchFailed: true }).header).toMatchObject({
+    expect(model({ now: local(26, 9, 30), forecast: fetched(local(25, 17, 2)), fetchTrouble: true }).header).toMatchObject({
       status: "bad",
       text: "Stand gestern 17:02",
     })
   })
 
   it("bittet um einen neuen Key, auch vor dem Hinweis auf veraltete Daten", () => {
-    expect(model({ keyRejected: true, fetchFailed: true }).header).toMatchObject({
+    expect(model({ keyRejected: true, fetchTrouble: true }).header).toMatchObject({
       status: "bad",
       text: "meteoblue-Key prüfen · Stand 12:05",
     })

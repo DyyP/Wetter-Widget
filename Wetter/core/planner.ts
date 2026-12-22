@@ -267,6 +267,28 @@ export function sourceFailure<S extends SourceState>(state: S, now: number, mess
   return { ...state, lastAttempt: now, lastError: message }
 }
 
+/**
+ * So lange darf eine Nebenquelle ohne erfolgreichen Abruf sein, bevor ein
+ * Fehler im Header auffällt. Ein einzelner Aussetzer (kurz kein Netz,
+ * Zeitlimit) ist normal, die gespeicherten Daten tragen darüber hinweg.
+ * Bei DWD kürzer, weil sonst eine neue Warnung fehlen könnte.
+ */
+const FAILURE_GRACE_HOURS = { sunsethue: 12, warnings: 3 } as const
+
+/** Ob ein gescheiterter Abruf im Header auffallen soll: bei meteoblue sofort, sonst erst nach der Schonfrist. */
+export function fetchTrouble(sources: { meteoblue: SourceState; sunsethue: SourceState; warnings: SourceState }, now: number): boolean {
+  return (
+    failingFor(sources.meteoblue, now, 0) ||
+    failingFor(sources.sunsethue, now, FAILURE_GRACE_HOURS.sunsethue) ||
+    failingFor(sources.warnings, now, FAILURE_GRACE_HOURS.warnings)
+  )
+}
+
+/** Der letzte Versuch ist gescheitert, und der letzte Erfolg liegt mindestens `hours` zurück (oder es gab nie einen) */
+function failingFor(state: SourceState, now: number, hours: number): boolean {
+  return state.lastError !== null && (state.lastSuccess === null || now - state.lastSuccess >= hours * HOUR)
+}
+
 /** Nach vorübergehenden Fehlern kurz warten, nach dauerhaften bis zum nächsten Zeitfenster */
 function meteoblueRetryWait(state: MeteoblueState, now: number): boolean {
   if (state.lastError === null || state.lastAttempt === null) return false

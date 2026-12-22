@@ -18,6 +18,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
 | M10 | Kurve über 12 Stunden, Warnungen im kleinen Widget ultrakurz, ohne „VORABINFORMATION“ | erledigt (1.6.0) |
 | M11 | Kurve als Standard im kleinen Widget, Werte einmal pro Änderung | erledigt (1.7.0) |
 | M12 | Tages-Codes 20–25 (z. B. Gewitterlagen) statt verschwundener Tage, unbekannte Codes ohne Lücke | erledigt (1.7.1) |
+| M13 | Gelber Punkt bei DWD und Sunsethue erst bei längerem Ausfall | erledigt (1.7.2) |
 
 ## Was das mittlere Widget zeigt
 
@@ -25,7 +26,7 @@ die Sonnenuntergangs-Qualität von [Sunsethue](https://sunsethue.com) und amtlic
   - Mitte: nachts der Sonnenaufgang, vormittags der Sonnenuntergang, z. B. „07:52 · 64%“ mit Symbol und Prozent in der Qualitätsfarbe. Steht das Ereignis schon als Sonnen-Slot in der Zeitleiste, bleibt die Mitte frei.
   - Pfeil gefüllt: iOS hat gerade einen Ort geliefert. Pfeil leer: Das Widget nimmt den letzten bekannten Ort (Ortung gescheitert oder für Widgets nicht erlaubt).
   - Grün „Stand 12:01“: alles nach Plan.
-  - Gelb „Stand 12:01“: Ein Abruf (meteoblue, Sunsethue oder DWD) ist zuletzt gescheitert, die Wetterdaten sind aber noch frisch. Bei DWD könnte dann eine neue Warnung fehlen.
+  - Gelb „Stand 12:01“: Eine Quelle fällt aus, die Wetterdaten sind aber noch frisch. Bei meteoblue genügt ein gescheiterter Abruf. Bei DWD und Sunsethue muss zusätzlich der letzte erfolgreiche Abruf mindestens 3 bzw. 12 Stunden zurückliegen, kurze Aussetzer stehen nur unter **Status anzeigen**. Fällt DWD aus, könnte eine neue Warnung fehlen.
   - Rot „Stand gestern 12:02“: Ein Abruf-Zeitfenster wurde verpasst (Daten älter als 16 Stunden).
   - Rot „meteoblue-Key prüfen · Stand …“: meteoblue lehnt den Key ab.
 - **Stundenreihe:** JETZT plus die nächsten Stunden mit meteoblue-Icon (Tag/Nacht), Temperatur, gefühlter Temperatur und Regen.

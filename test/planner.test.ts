@@ -10,6 +10,7 @@ import {
   decidePlaceLookup,
   decideSunsethue,
   decideWarnings,
+  fetchTrouble,
   lastSlotStart,
   longestSlotGap,
   meteoblueFailure,
@@ -271,6 +272,32 @@ describe("decideWarnings", () => {
     expect(decideWarnings(s, ctx(at(25, 12, 29), { trigger: "tap" }))).toBe(true)
     expect(decideWarnings(s, ctx(at(25, 12, 30)))).toBe(true)
     expect(decideWarnings(EMPTY_SOURCE, ctx(at(25, 12)))).toBe(true)
+  })
+})
+
+describe("fetchTrouble", () => {
+  const healthy = { ...EMPTY_SOURCE, location: HOME, lastSuccess: at(25, 9), lastAttempt: at(25, 9) }
+  const failed = sourceFailure(healthy, at(25, 11, 55), "Zeitüberschreitung")
+  const sources = { meteoblue: healthy, sunsethue: healthy, warnings: healthy }
+
+  it("meldet nichts, solange der letzte Versuch geklappt hat, auch wenn er lange her ist", () => {
+    expect(fetchTrouble(sources, at(26, 9))).toBe(false)
+  })
+
+  it("meldet einen gescheiterten meteoblue-Abruf sofort", () => {
+    expect(fetchTrouble({ ...sources, meteoblue: failed }, at(25, 11, 55))).toBe(true)
+  })
+
+  it("übergeht Aussetzer von DWD bis 3 und von Sunsethue bis 12 Stunden nach dem letzten Erfolg", () => {
+    expect(fetchTrouble({ ...sources, warnings: failed }, at(25, 11, 59))).toBe(false)
+    expect(fetchTrouble({ ...sources, warnings: failed }, at(25, 12))).toBe(true)
+    expect(fetchTrouble({ ...sources, sunsethue: failed }, at(25, 20, 59))).toBe(false)
+    expect(fetchTrouble({ ...sources, sunsethue: failed }, at(25, 21))).toBe(true)
+  })
+
+  it("meldet eine Quelle sofort, die noch nie geklappt hat", () => {
+    const never = sourceFailure(EMPTY_SOURCE, at(25, 9), "Sunsethue: Invalid API key")
+    expect(fetchTrouble({ ...sources, sunsethue: never }, at(25, 9))).toBe(true)
   })
 })
 
